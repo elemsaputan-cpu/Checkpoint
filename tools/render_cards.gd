@@ -8,7 +8,7 @@ func _run() -> void:
 	await process_frame
 	var main: Node = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
-	for id in ["checkpoint", "zombie", "border", "quarantine"]:
+	for id in main.REGISTRY.keys():
 		main.goto_game(id)
 		for k in 6: await process_frame
 		var g: Node = main.screen
@@ -18,8 +18,13 @@ func _run() -> void:
 		g.index = 0
 		g.shift_start()
 		g.case = g.make_case(0)
-		g.spawn_subject(g.case.spec)
-		g.arrive()
+		if id != "night":
+			g.spawn_subject(g.case.spec)
+			g.arrive()
+		else:
+			g.state.clear()
+			g.next_case()
+			g.state.clock = 20.0
 		for i in 210:
 			RenderingServer.render_loop_enabled = i > 204
 			await process_frame

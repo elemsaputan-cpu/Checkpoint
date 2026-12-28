@@ -54,14 +54,161 @@ func play_one(id: String, g: Node, correct: bool, use_tools := false) -> bool:
 			g.use_tool(t[0])
 			await process_frame
 			await process_frame
+	if correct and id == "quarantine":   # free the wards so the ideal choice is always possible
+		g.state.w.isolation = 0
+		g.state.w.quarantine = 0
 	var d := truth(id, g) if correct else wrong(id, g)
 	var before: int = g.index
 	g.decide(d)
-	if g.index == before:       # ward or quarantine full: take another acceptable option
-		g.decide("deny" if id == "zombie" else "clear")
+	if g.index == before:       # ward, quarantine or vehicle full: take another acceptable option
+		g.decide({"zombie": "deny", "evac": "hold"}.get(id, "clear"))
 	await until(func(): return g.overlay != null)
 	g._leave(d)
 	return true
+
+func start_mode(id: String, mode: String) -> Node:
+	var old: Node = main.screen
+	sv.data.games[id].tutorial = true
+	sv.data.games[id].resume = {}
+	main.goto_game(id, false, mode)
+	await until(func(): return main.screen != old)
+	var g: Node = main.screen
+	g._begin()
+	return g
+
+## Plays the live surveillance shift; "good" answers every event correctly, otherwise ignores intruders.
+func play_night(g: Node, good: bool) -> void:
+	for f in 40000:
+		if g.phase == "done": break
+		if g.power_out and g.breaker <= 0.0:
+			g.use_tool("breaker")
+		if good:
+			for e in g.events:
+				if g.phase == "inspect" and g.actors.has(e.i) and g.state.clock > e.start + 1.0 and not g.power_out:
+					g._switch(e.cam)
+					var want: String = g.truth()
+					if want == "intruder": g.guard_busy = minf(g.guard_busy, 0.0)
+					g.decide(want)
+		await process_frame
+
+func night_tests() -> void:
+	for day in [1, 4]:
+		print("night day ", day, ": full shift, all events handled, every tool")
+		sv.data.upgrades = {}
+		var g: Node = await start("night", day)
+		for t in ["wall", "wall", "nv", "flood", "torch", "breaker", "nv", "flood", "torch"]:
+			g.use_tool(t)
+			await process_frame
+		await play_night(g, true)
+		check(g.phase == "done" and g.overlay != null, "night shift finishes")
+		check(g.mistakes == 0 and g.correct == g.total, "night day %d correct %d/%d mistakes %d" % [day, g.correct, g.total, g.mistakes])
+		check(sv.data.games.night.day == day + 1, "night day advanced")
+	print("night: resume, breach, false alarm, power")
+	var g: Node = await start("night", 2)
+	await until(func(): return not g.actors.is_empty())
+	var e: Dictionary = g.events[g.actors.keys()[0]]
+	g._switch(e.cam)
+	g.decide(g.truth())
+	var score: int = g.score
+	sv.save(); sv.load_data()
+	g = await start("night", 2, true)
+	check(g.index == 1 and g.score == score and g.state.done.size() == 1, "night resumes")
+	g.pause(); check(paused, "night pauses"); g.go_back(); check(not paused, "night unpauses")
+	g.state.power = 0.0
+	await process_frame
+	await process_frame
+	check(g.power_out, "empty battery causes outage")
+	g.use_tool("breaker")
+	await until(func(): return not g.power_out)
+	check(not g.power_out, "breaker restores power")
+	g.actors.values().map(func(n): n.visible = false)
+	await play_night(g, false)
+	check(g.phase == "done" and g.mistakes > 0, "ignoring intruders is punished (%d)" % g.mistakes)
+
+func play_all(id: String, g: Node) -> void:
+	for i in 60:
+		if g.phase == "done": break
+		if not await play_one(id, g, true): break
+		await until(func(): return g.phase in ["inspect", "done"])
+	await until(func(): return g.phase == "done" and g.overlay != null)
+
+func mode_tests() -> void:
+	sv.data.upgrades = {}
+	for id in Modes.CHALLENGES:
+		print("challenge: ", id)
+		var g: Node = await start_mode(id, "challenge")
+		if id == "night":
+			await play_night(g, true)
+		else:
+			await play_all(id, g)
+		check(sv.data.games[id].won, "%s challenge can be won (correct %d/%d, mistakes %d, caught %d)" % [id, g.correct, g.index, g.mistakes, g.caught])
+	check(sv.data.achievements.has("challenge"), "challenger achievement")
+
+	print("endless")
+	var g: Node = await start_mode("checkpoint", "endless")
+	for i in 22:
+		await play_one("checkpoint", g, true)
+	await until(func(): return g.phase == "inspect")
+	check(g.day >= 6 and g.index == 22, "endless gets harder (day %d)" % g.day)
+	g._finish()
+	check(sv.data.games.checkpoint.endless_best == g.score and sv.data.achievements.has("endless"), "endless recorded")
+
+	print("daily")
+	var d := Modes.daily(sv.today())
+	var credits: int = sv.data.credits
+	g = await start_mode(d.game, "daily")
+	if d.game == "night":
+		await play_night(g, true)
+	else:
+		await play_all(d.game, g)
+	check(sv.data.daily_won == sv.today() and sv.data.credits >= credits + 250, "daily %s win rewarded (%d/%d)" % [d.game, g.correct, g.index])
+	check(Modes.daily("2031-01-01") == Modes.daily("2031-01-01"), "daily is deterministic")
+
+	print("difficulty")
+	sv.data.xp = 20000
+	var seen := {}
+	for diff in Modes.DIFF:
+		sv.data.settings.difficulty = diff
+		g = await start("border", 4)
+		seen[diff] = [g.lives(), g.target(), g.state.k9, int(g.R.time)]
+	check(seen.easy[0] > seen.expert[0] and seen.easy[1] < seen.expert[1] and seen.easy[2] > seen.hard[2] and seen.expert[3] == 60, "difficulty changes rules %s" % str(seen))
+	await until(func(): return g.phase == "inspect")
+	g.elapsed = 61.0
+	await process_frame
+	await process_frame
+	check(g.mistakes == 1 and g.overlay != null, "expert timer expires into a mistake")
+	g._leave("timeout")
+	await until(func(): return g.phase == "inspect")
+	check(g.index == 1, "game continues after a timeout")
+	sv.data.settings.difficulty = "normal"
+	check(sv.data.history.size() > 20, "history recorded")
+
+## A real finger swipe over the document cards must move the panel (the Border Patrol bug).
+func scroll_test() -> void:
+	print("touch scrolling")
+	for id in ["border", "checkpoint", "prison"]:
+		var g: Node = await start(id, 5)
+		await until(func(): return g.phase == "inspect")
+		g.use_tool("docs")
+		for i in 10: await process_frame
+		var sc: ScrollContainer = g.panel_body.get_parent()
+		var passing: bool = sc.find_children("*", "PanelContainer", true, false).all(func(c): return c.mouse_filter != Control.MOUSE_FILTER_STOP)
+		check(sc.has_method("_open") and passing, id + " document cards pass swipes to the scroller")
+	for p in ["games", "profile", "shop", "achievements", "help", "settings", "challenges"]:
+		main.goto_menu(p)
+		await process_frame
+		await process_frame
+		var sc: Array = main.screen.content.find_children("*", "ScrollContainer", true, false)
+		check(sc.size() == 1 and sc[0].has_method("_open"), p + " page scrolls by touch")
+
+func dev_tests() -> void:
+	print("developer switch (codes are not stored in this repository)")
+	sv.data.credits = 5
+	check(sv.submit_name("Maria") == "name" and sv.data.name == "Maria", "normal nickname")
+	check(sv.submit_name("modi") == "name" and not sv.unlimited(), "other words are nicknames")
+	sv.data.dev = "forged-token"
+	check(not sv.unlimited(), "editing the save cannot enable it")
+	sv.data.dev = ""
 
 func _run() -> void:
 	sv = root.get_node("Save")
@@ -103,9 +250,10 @@ func _run() -> void:
 	await process_frame
 	check(main.screen.page == "games", "tapping Mini-Games opens the list (page=%s)" % main.screen.page)
 
-	for id in ["checkpoint", "zombie", "border", "quarantine"]:
+	for id in ["checkpoint", "zombie", "border", "quarantine", "prison", "evac", "supply"]:
 		for day in [1, 6]:
 			print(id, " day ", day, ": full shift, all correct, every tool")
+			sv.data.games[id].erase("stock")
 			var g: Node = await start(id, day)
 			var n: int = g.total
 			for i in n:
@@ -158,10 +306,16 @@ func _run() -> void:
 			check(str(g.state) != before_world, id + " world state changed")
 		sv.data.games[id].erase("settlement")
 		sv.data.games[id].erase("wards")
+		sv.data.games[id].erase("stock")
+
+	await night_tests()
+	await mode_tests()
+	await scroll_test()
+	dev_tests()
 
 	print("progression, shop, settings, persistence")
 	check(sv.data.xp > 0 and sv.level() > 1, "xp and level")
-	check(sv.data.achievements.has("first") and sv.data.achievements.has("perfect") and sv.data.achievements.has("tour"), "achievements")
+	check(sv.data.achievements.has("all8") and sv.data.achievements.has("first") and sv.data.achievements.has("perfect") and sv.data.achievements.has("tour"), "achievements")
 	var credits: int = sv.data.credits
 	check(sv.buy("uv") == (credits >= 300), "shop purchase")
 	check(not sv.buy("uv"), "cannot buy twice")

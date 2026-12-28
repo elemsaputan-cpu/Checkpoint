@@ -86,8 +86,8 @@ func show_page(p: String) -> void:
 	margin.add_child(v)
 	var head := UI.hbox(24)
 	head.add_child(UI.button("‹  Back", show_page.bind("home")))
-	head.add_child(UI.label({"games": "SELECT ASSIGNMENT", "profile": "PROFILE & STATISTICS", "achievements": "ACHIEVEMENTS & CHALLENGES",
-		"shop": "EQUIPMENT", "help": "INSTRUCTIONS", "settings": "SETTINGS"}[p], 40, UI.ACCENT))
+	head.add_child(UI.label({"games": "SELECT ASSIGNMENT", "challenges": "CHALLENGES", "profile": "PROFILE, RECORDS & HISTORY", "achievements": "ACHIEVEMENTS & MISSIONS",
+		"shop": "EQUIPMENT & UNLOCKS", "help": "INSTRUCTIONS", "settings": "SETTINGS"}[p], 40, UI.ACCENT))
 	v.add_child(head)
 	call("_page_" + p, v)
 
@@ -105,8 +105,8 @@ func _home() -> void:
 	shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	shade.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	content.add_child(shade)
-	var left := UI.vbox(12)
-	left.position = Vector2(60, 36)
+	var left := UI.vbox(7)
+	left.position = Vector2(60, 16)
 	content.add_child(left)
 	var logo := UI.hbox(18)
 	var icon := TextureRect.new()
@@ -119,17 +119,16 @@ func _home() -> void:
 	titles.add_child(UI.label("T H E   C O L L E C T I O N", 28, UI.ACCENT))
 	logo.add_child(titles)
 	left.add_child(logo)
-	left.add_child(Control.new())
 	var last: String = Save.data.get("last", "checkpoint")
-	left.add_child(UI.button("▶   PLAY  —  " + main.REGISTRY[last].title, _play.bind(last), UI.GOOD, Vector2(520, 88), 28))
-	for e in [["Mini-Games", "games"], ["Profile & Statistics", "profile"], ["Achievements", "achievements"], ["Equipment", "shop"], ["Instructions", "help"], ["Settings & Sound", "settings"]]:
-		left.add_child(UI.button(e[0], show_page.bind(e[1]), UI.NEUTRAL, Vector2(520, 66)))
+	left.add_child(UI.button("▶   PLAY  —  " + main.REGISTRY[last].title, _play.bind(last), UI.GOOD, Vector2(520, 74), 28))
+	for e in [["Mini-Games", "games"], ["Challenges", "challenges"], ["Profile & Statistics", "profile"], ["Achievements", "achievements"], ["Equipment & Unlocks", "shop"], ["Instructions", "help"], ["Settings & Sound", "settings"]]:
+		left.add_child(UI.button(e[0], show_page.bind(e[1]), UI.NEUTRAL, Vector2(520, 58)))
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(420, 0)
 	var v := UI.vbox(6)
 	card.add_child(v)
 	v.add_child(UI.label(Save.data.name, 32, UI.ACCENT))
-	v.add_child(UI.label("Level %d   •   %d XP   •   %d credits" % [Save.level(), Save.data.xp, Save.data.credits], 22, UI.DIM))
+	v.add_child(UI.label("Level %d   •   %d XP   •   %s credits" % [Save.level(), Save.data.xp, Save.credits_text()], 22, UI.DIM))
 	var bar := ProgressBar.new()
 	bar.value = Save.level_progress() * 100
 	bar.custom_minimum_size.y = 14
@@ -141,15 +140,31 @@ func _home() -> void:
 	card.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT, Control.PRESET_MODE_MINSIZE, 30)
 	card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
 
-func _play(id: String) -> void:
+func _play(id: String, mode := "career") -> void:
 	var resume: Dictionary = Save.data.games[id].resume
 	if resume.is_empty():
-		main.goto_game(id)
+		main.goto_game(id, false, mode)
 		return
-	modal = UI.modal(ui, "Shift in progress", [UI.label("Day %d, %d case(s) already decided, score %d." % [resume.day, resume.index, resume.score], 26)],
-		[UI.button("Cancel", go_back), UI.button("Restart shift", main.goto_game.bind(id), UI.WARN), UI.button("Resume", main.goto_game.bind(id, true), UI.GOOD)], 800)
+	var kind: String = resume.get("mode", "career")
+	modal = UI.modal(ui, "Shift in progress", [UI.label("%s shift: %d case(s) already decided, score %d." % [kind.capitalize(), resume.index, resume.score], 26)],
+		[UI.button("Cancel", go_back), UI.button("Discard & start", main.goto_game.bind(id, false, mode), UI.WARN, Vector2(240, 64)), UI.button("Resume", main.goto_game.bind(id, true, kind), UI.GOOD)], 900)
+
+func _difficulty_row() -> Control:
+	var row := UI.hbox(10)
+	row.add_child(UI.label("Difficulty:", 26))
+	for id in Modes.DIFF:
+		var open: bool = Save.difficulty_open(id)
+		var b := UI.button(("● " if Save.difficulty() == id else "") + Modes.DIFF[id].name + ("" if open else " 🔒"), func():
+			Save.data.settings.difficulty = id
+			Save.save()
+			show_page(page), UI.GOOD if Save.difficulty() == id else UI.NEUTRAL, Vector2(170, 56), 22)
+		b.disabled = not open
+		row.add_child(b)
+	row.add_child(UI.label(Modes.DIFF[Save.difficulty()].note + ("" if Save.difficulty_open("expert") else "  Hard: level 3. Expert: level 6."), 19, UI.DIM, true))
+	return row
 
 func _page_games(v: VBoxContainer) -> void:
+	v.add_child(_difficulty_row())
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 18)
@@ -159,7 +174,7 @@ func _page_games(v: VBoxContainer) -> void:
 		var g: Dictionary = Save.data.games[id]
 		var card := PanelContainer.new()
 		card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		var row := UI.hbox(16)
+		var row := UI.hbox(14)
 		card.add_child(row)
 		var pic := TextureRect.new()
 		var path := "res://assets/textures/card_%s.jpg" % id
@@ -167,45 +182,94 @@ func _page_games(v: VBoxContainer) -> void:
 			pic.texture = load(path)
 		pic.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		pic.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		pic.custom_minimum_size = Vector2(330, 250)
+		pic.custom_minimum_size = Vector2(300, 280)
 		row.add_child(pic)
-		var col := UI.vbox(6)
+		var col := UI.vbox(5)
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UI.label(info.title, 29, UI.ACCENT, true))
-		col.add_child(UI.label(info.blurb, 20, UI.DIM, true))
-		col.add_child(UI.label("Day %d   •   Best %d\nShifts %d   •   Accuracy %s" % [g.day, g.best, g.shifts, _acc(g.correct, g.total)], 21))
-		col.add_child(UI.button("▶  Start" if g.resume.is_empty() else "▶  Continue", _play.bind(id), UI.GOOD, Vector2(200, 60)))
+		col.add_child(UI.label(info.title, 28, UI.ACCENT, true))
+		col.add_child(UI.label(info.blurb, 19, UI.DIM, true))
+		col.add_child(UI.label("Day %d  •  Game level %d  •  %s\nBest %d  •  Endless best %d  •  Accuracy %s\nUnlocked ✔   Challenge: %s" % [g.day, Save.game_level(id), Modes.DIFF[Save.difficulty()].name, g.best, g.endless_best, _acc(g.correct, g.total),
+			"won ★" if g.won else ("open" if Save.challenge_open(id) else "reach day 2")], 19, UI.TEXT, true))
+		var buttons := UI.hbox(8)
+		buttons.add_child(UI.button("▶ Play" if g.resume.is_empty() else "▶ Continue", _play.bind(id), UI.GOOD, Vector2(150, 56), 22))
+		buttons.add_child(UI.button("Endless", _play.bind(id, "endless"), UI.NEUTRAL, Vector2(120, 56), 22))
+		var c := UI.button("Challenge", _play.bind(id, "challenge"), UI.NEUTRAL, Vector2(130, 56), 22)
+		c.disabled = not Save.challenge_open(id)
+		buttons.add_child(c)
+		col.add_child(buttons)
 		row.add_child(col)
 		grid.add_child(card)
 	v.add_child(UI.scroll(grid))
 
+func _page_challenges(v: VBoxContainer) -> void:
+	var list := UI.vbox(10)
+	var d := Modes.daily(Save.today())
+	var entries := [["TODAY'S DAILY CHALLENGE — %s" % main.REGISTRY[d.game].title, "%s: %s  Reward 250 credits, once per day." % [d.mod.name, d.mod.desc],
+		"Play again ✔" if Save.data.daily_won == Save.today() else "Play", d.game, "daily", true]]
+	for id in Modes.CHALLENGES:
+		var c: Dictionary = Modes.CHALLENGES[id]
+		entries.append(["%s — %s%s" % [c.name, main.REGISTRY[id].title, "  ★" if Save.data.games[id].won else ""], c.desc + ("  Reward 300 credits." if not Save.data.games[id].won else "  Replay: 60 credits."),
+			"Play" if Save.challenge_open(id) else "Reach day 2", id, "challenge", Save.challenge_open(id)])
+	for e in entries:
+		var card := PanelContainer.new()
+		var row := UI.hbox(20)
+		card.add_child(row)
+		var col := UI.vbox(4)
+		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		col.add_child(UI.label(e[0], 26, UI.ACCENT, true))
+		col.add_child(UI.label(e[1], 21, UI.DIM, true))
+		row.add_child(col)
+		var b := UI.button(e[2], _play.bind(e[3], e[4]), UI.GOOD, Vector2(220, 64))
+		b.disabled = not e[5]
+		row.add_child(b)
+		list.add_child(card)
+	v.add_child(UI.scroll(list))
+
 func _acc(c: int, t: int) -> String:
 	return "—" if t == 0 else "%d%%" % roundi(100.0 * c / t)
 
-func _page_profile(v: VBoxContainer) -> void:
-	var list := UI.vbox(12)
+## Nickname entry. Text is only committed on Enter, OK or leaving the box, never while typing.
+func _name_row() -> Control:
 	var row := UI.hbox(16)
 	row.add_child(UI.label("Nickname:", 28))
 	var edit := LineEdit.new()
 	edit.text = Save.data.name
-	edit.max_length = 16
+	edit.max_length = 40
 	edit.custom_minimum_size = Vector2(420, 60)
-	var apply := func(t: String):
-		Save.data.name = t.strip_edges() if t.strip_edges() != "" else "Officer"
-		Save.save()
-	edit.text_changed.connect(apply)
+	var apply := func(_t := ""):
+		if not is_instance_valid(edit) or edit.text == Save.data.name:
+			return
+		var result: String = Save.submit_name(edit.text)
+		edit.text = Save.data.name
+		if result != "name":
+			main._toast("Developer credits " + result.to_upper())
+			show_page.call_deferred(page)
+	edit.text_submitted.connect(apply)
+	edit.focus_exited.connect(apply)
 	row.add_child(edit)
-	list.add_child(row)
+	row.add_child(UI.button("OK", apply, UI.GOOD, Vector2(100, 60)))
+	return row
+
+func _page_profile(v: VBoxContainer) -> void:
+	var list := UI.vbox(12)
+	list.add_child(_name_row())
 	var d: Dictionary = Save.data
-	var text := "[b]Level[/b] %d     [b]Experience[/b] %d     [b]Credits[/b] %d\n[b]Shifts played[/b] %d     [b]Decisions[/b] %d     [b]Accuracy[/b] %s     [b]Threats stopped[/b] %d\n\n" % [Save.level(), d.xp, d.credits, d.played, d.total, _acc(d.correct, d.total), d.caught]
+	var text := "[b]Level[/b] %d     [b]Experience[/b] %d     [b]Credits[/b] %s\n[b]Shifts played[/b] %d     [b]Decisions[/b] %d     [b]Accuracy[/b] %s     [b]Threats stopped[/b] %d\n" % [Save.level(), d.xp, Save.credits_text(), d.played, d.total, _acc(d.correct, d.total), d.caught]
+	var won: int = Save.GAMES.filter(func(n): return d.games[n].won).size()
+	text += "[b]Records:[/b] longest correct streak %d  •  flawless runs %d  •  challenges won %d of 8  •  daily challenges won %d\n\n" % [d.best_streak, d.perfect, won, d.daily_wins]
 	for id in main.REGISTRY:
 		var g: Dictionary = d.games[id]
-		text += "[color=#dbad4d][b]%s[/b][/color]\nCurrent day %d  •  Best score %d  •  Shifts %d  •  Correct %d of %d\n\n" % [main.REGISTRY[id].title, g.day, g.best, g.shifts, g.correct, g.total]
+		text += "[color=#dbad4d][b]%s[/b][/color]  (level %d)\nDay %d  •  Best %d  •  Endless %d in %d cases  •  Shifts %d  •  Correct %d of %d\n" % [main.REGISTRY[id].title, Save.game_level(id), g.day, g.best, g.endless_best, g.endless_cases, g.shifts, g.correct, g.total]
+	text += "\n[color=#dbad4d][b]GAME HISTORY[/b][/color]\n"
+	if d.history.is_empty():
+		text += "No finished shifts yet."
+	for h in d.history:
+		text += "%s  •  %s  •  %s, %s  •  %d pts  •  %d/%d  %s\n" % [h[0], main.REGISTRY[h[1]].title, str(h[2]).capitalize(), Modes.DIFF[h[3]].name, h[4], h[5], h[6], "✔" if h[7] else ""]
 	list.add_child(UI.rich(text))
 	v.add_child(UI.scroll(list))
 
 func _page_achievements(v: VBoxContainer) -> void:
-	var text := "[color=#dbad4d][b]TODAY'S CHALLENGES[/b][/color]\n"
+	var text := "[color=#dbad4d][b]TODAY'S MISSIONS[/b][/color]\n"
 	var ch: Array = Save.daily_challenges()
 	for i in ch.size():
 		var done: bool = Save.data.daily.claimed[i]
@@ -219,26 +283,36 @@ func _page_achievements(v: VBoxContainer) -> void:
 			text += "[color=#8b95a5]☆ [b]%s[/b] — %s[/color]\n" % [a[0], a[1]]
 	v.add_child(UI.scroll(UI.rich(text)))
 
+func _shop_card(list: Control, name_: String, desc: String, label: String, enabled: bool, action: Callable) -> void:
+	var card := PanelContainer.new()
+	var row := UI.hbox(20)
+	card.add_child(row)
+	var col := UI.vbox(4)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(UI.label(name_, 28, UI.ACCENT))
+	col.add_child(UI.label(desc, 21, UI.DIM, true))
+	row.add_child(col)
+	var b := UI.button(label, func():
+		if action.call():
+			Audio.play("good")
+			show_page("shop"), UI.GOOD, Vector2(220, 64))
+	b.disabled = not enabled
+	row.add_child(b)
+	list.add_child(card)
+
 func _page_shop(v: VBoxContainer) -> void:
-	v.add_child(UI.label("Credits: %d    (earned from correct decisions, shift scores and challenges)" % Save.data.credits, 26, UI.DIM))
+	v.add_child(UI.label("Credits: %s    (earned from correct decisions, shift scores, challenges and missions)" % Save.credits_text(), 26, UI.DIM))
 	var list := UI.vbox(10)
+	list.add_child(UI.label("EQUIPMENT", 26))
 	for id in Save.UPGRADES:
 		var u: Array = Save.UPGRADES[id]
-		var card := PanelContainer.new()
-		var row := UI.hbox(20)
-		card.add_child(row)
-		var col := UI.vbox(4)
-		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		col.add_child(UI.label(u[0], 28, UI.ACCENT))
-		col.add_child(UI.label(u[2], 21, UI.DIM, true))
-		row.add_child(col)
-		var b := UI.button("Owned ✔" if Save.has(id) else "Buy — %d" % u[1], func():
-			if Save.buy(id):
-				Audio.play("good")
-				show_page("shop"), UI.GOOD, Vector2(220, 64))
-		b.disabled = Save.has(id) or Save.data.credits < u[1]
-		row.add_child(b)
-		list.add_child(card)
+		_shop_card(list, u[0], u[2], "Owned ✔" if Save.has(id) else "Buy — %d" % u[1], not Save.has(id) and Save.can_pay(u[1]), Save.buy.bind(id))
+	list.add_child(UI.label("CHARACTERS, UNIFORMS & ENVIRONMENTS", 26))
+	for id in Modes.COSMETICS:
+		var c: Dictionary = Modes.COSMETICS[id]
+		var owned: bool = Save.data.cosmetics.has(id)
+		var on: bool = Save.data.equipped[c.slot] == c.value
+		_shop_card(list, c.name, c.desc, ("In use ✔" if on else "Use") if owned else "Buy — %d" % c.price, owned or Save.can_pay(c.price), Save.cosmetic.bind(id))
 	v.add_child(UI.scroll(list))
 
 func _page_help(v: VBoxContainer) -> void:
@@ -257,11 +331,28 @@ Check temperature, eyes, arms, records and belongings. ALLOW the healthy, DENY t
 Match papers to the vehicle. Weigh it, X-ray it, open the cargo, use the dog. CLEAR it, REFUSE it, or send it to SECONDARY when unsure (limited slots).
 
 [color=#dbad4d][b]QUARANTINE OFFICER[/b][/color]
-Three fictional diseases hide among common illnesses. Combine symptoms, travel history and tests. CLEAR, QUARANTINE (exposed, not yet sick) or ISOLATE (infectious now).""")))
+Three fictional diseases hide among common illnesses. Combine symptoms, travel history and tests. CLEAR, QUARANTINE (exposed, not yet sick) or ISOLATE (infectious now).
+
+[color=#dbad4d][b]PRISON GATE OFFICER[/b][/color]
+Check ID, visitor pass and the prisoner register. Search for contraband. ADMIT, DENY, or raise the ALARM for weapons, drugs and forgeries.
+
+[color=#dbad4d][b]EVACUATION OFFICER[/b][/color]
+Verify passes and the passenger list, find hazards and priority households, and manage limited seats. BOARD, HOLD, REFER or DENY, and Send Bus when full.
+
+[color=#dbad4d][b]NIGHT WATCH[/b][/color]
+Switch between six live cameras. Mark what you see as INTRUDER or ALL CLEAR before it is over. Manage power, lights and the guard.
+
+[color=#dbad4d][b]SUPPLY INSPECTOR[/b][/color]
+Count the load, read labels, scan and test. ACCEPT or REJECT. Stores run down with every delivery.
+
+[color=#dbad4d][b]MODES AND DIFFICULTY[/b][/color]
+Career days, Endless runs, one Challenge per assignment and an offline Daily challenge. Choose Easy, Normal, Hard or Expert on the assignment screen; challenges and the daily use fixed rules.""")))
 
 func _page_settings(v: VBoxContainer) -> void:
 	var list := UI.vbox(16)
 	var s: Dictionary = Save.data.settings
+	list.add_child(_name_row())
+	list.add_child(_difficulty_row())
 	for e in [["Master volume", "master"], ["Music volume", "music"], ["Sound effects", "sfx"]]:
 		var row := UI.hbox(20)
 		var l := UI.label(e[0], 28)

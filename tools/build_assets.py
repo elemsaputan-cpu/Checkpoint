@@ -217,6 +217,34 @@ def audio():
     for k in range(int(d/1.2)):
         b = env(sine(880, .09), .004, .02)*.06; i = int(k*1.2*SR); beeps[i:i+len(b)] += b
     write('amb_quarantine', loopfade(norm(lp(noise(d), 300), .14)+beeps), 2)
+    music('music_prison', [[36, 43, 48, 51], [36, 43, 47, 50], [34, 41, 46, 49], [36, 43, 48, 51]], 4.4, 'tense')
+    music('music_evac', [[41, 48, 53, 56], [43, 50, 55, 58], [44, 51, 56, 60], [43, 50, 55, 59]], 3.0, 'pulse')
+    music('music_night', [[33, 40, 45, 48], [34, 41, 46, 49], [33, 40, 45, 48], [31, 38, 43, 46]], 6.0, 'pad')
+    music('music_supply', [[48, 55, 60, 64], [53, 60, 65, 69], [50, 57, 62, 65], [55, 62, 67, 71]], 3.4, 'menu')
+    def bed(name, x): write(name, loopfade(x), 2)
+    clank = np.zeros(int(SR*d))
+    for at, f in [(1.3, 310), (4.9, 220), (8.1, 410), (10.6, 260)]:
+        c = decay(sine(f, 1.0)+.6*sine(f*2.76, 1.0)+.3*sine(f*5.4, 1.0), 6)*.09; i = int(at*SR); clank[i:i+len(c)] += c
+    bed('amb_prison', norm(lp(noise(d), 200), .2)+clank+sine(100, d)*.012)
+    bed('amb_flood', norm(lp(hp(noise(d), 300), 2400)*(.7+.3*np.sin(2*np.pi*t(d)/3.1)), .25)+norm(lp(noise(d), 200), .2))
+    crack = np.zeros(int(SR*d))
+    for k in range(220):
+        c = decay(hp(noise(.03), 1500), 160)*rng.uniform(.05, .3); i = rng.integers(0, len(crack)-len(c)); crack[i:i+len(c)] += c
+    bed('amb_fire', norm(lp(noise(d), 420)*(.7+.3*np.sin(2*np.pi*t(d)/2.6)), .28)+crack)
+    wail = np.sin(2*np.pi*np.cumsum(520+200*np.sin(2*np.pi*t(d)/6.5))/SR)
+    bed('amb_disaster', norm(lp(noise(d), 120), .3)+wail*.035*(.5+.5*np.sin(2*np.pi*t(d)/13.0)))
+    chirp = np.zeros(int(SR*d))
+    for k in range(int(d/.9)):
+        for j in range(4):
+            c = env(sine(4200+rng.uniform(-80, 80), .035), .005, .015)*.035; i = int((k*.9+j*.055+.1)*SR)
+            if i+len(c) < len(chirp): chirp[i:i+len(c)] += c
+    bed('amb_night', norm(lp(noise(d), 350)*(.6+.4*np.sin(2*np.pi*t(d)/7.0)), .2)+chirp)
+    fork = np.zeros(int(SR*d))
+    for at in (2.0, 2.5, 3.0, 9.0, 9.5):
+        c = env(sine(1150, .22), .005, .03)*.05; i = int(at*SR); fork[i:i+len(c)] += c
+    bed('amb_warehouse', norm(lp(noise(d), 240), .2)+fork+sine(75, d)*.02)
+    sw = np.sin(2*np.pi*np.cumsum(650+350*np.sin(2*np.pi*1.2*t(1.8)))/SR)
+    write('siren', norm(env(sw, .05, .4), .5))
     write('zombie_groan', norm(groan(82, 1.7), .8))
     write('zombie_snarl', norm(groan(130, .8)+lp(hp(noise(.8), 500), 2500)*env(np.ones(int(SR*.8)), .05, .4)*.6, .85))
     write('click', norm(decay(sine(1500, .06), 80)+decay(noise(.06), 200)*.3, .6))

@@ -1,11 +1,15 @@
 extends Node
-## Screen manager. Part 2 adds a mini-game by appending one entry to REGISTRY.
+## Screen manager and mini-game registry.
 
 const REGISTRY := {
 	"checkpoint": {"title": "Checkpoint Officer", "script": "res://src/games/checkpoint.gd", "blurb": "Verify papers, spot forgeries and decide who enters the city."},
 	"zombie": {"title": "Gate Officer: Outbreak", "script": "res://src/games/zombie.gd", "blurb": "Screen survivors at the settlement gate. One bite can end everything."},
 	"border": {"title": "Border Patrol", "script": "res://src/games/border.gd", "blurb": "Inspect vehicles, passengers and cargo at an international crossing."},
 	"quarantine": {"title": "Quarantine Officer", "script": "res://src/games/quarantine.gd", "blurb": "Diagnose arrivals and contain three fictional diseases."},
+	"prison": {"title": "Prison Gate Officer", "script": "res://src/games/prison.gd", "blurb": "Control who gets inside a correctional facility."},
+	"evac": {"title": "Evacuation Officer", "script": "res://src/games/evac.gd", "blurb": "Five disasters. Too few seats. Decide who boards."},
+	"night": {"title": "Night Watch", "script": "res://src/games/night.gd", "blurb": "Live surveillance: find intruders across six cameras."},
+	"supply": {"title": "Supply Inspector", "script": "res://src/games/supply.gd", "blurb": "Check shipments and keep a struggling settlement supplied."},
 }
 
 var screen: Node
@@ -37,11 +41,12 @@ func goto_menu(page := "home") -> void:
 	_swap(m)
 
 ## Shows a loading card for one frame so building the 3D scene never looks like a freeze.
-func goto_game(id: String, resume := false) -> void:
+func goto_game(id: String, resume := false, mode := "career") -> void:
 	var card := ColorRect.new()
 	card.color = Color(0.03, 0.05, 0.08)
 	card.theme = UI.theme()
 	card.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var l := UI.label("Reporting for duty…\n" + REGISTRY[id].title, 40, UI.ACCENT)
 	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	l.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -54,8 +59,11 @@ func goto_game(id: String, resume := false) -> void:
 	g.main = self
 	g.id = id
 	g.resume_requested = resume
+	g.mode = mode
 	_swap(g)
-	card.queue_free()
+	var fade := card.create_tween()
+	fade.tween_property(card, "modulate:a", 0.0, 0.35)
+	fade.tween_callback(card.queue_free)
 
 func _toast(text: String) -> void:
 	var p := PanelContainer.new()

@@ -578,3 +578,122 @@ static func vehicle(parent: Node3D, kind: String, color: Color, plate: String) -
 	n.set_meta("rear", rear)
 	n.set_meta("kind", kind)
 	return n
+
+# ------------------------------------------------------------------ Part 2 props
+
+static func security_camera(world: Node3D, at: Vector3, yaw := 0.0) -> void:
+	var n := Node3D.new()
+	n.position = at
+	n.rotation.y = yaw
+	world.add_child(n)
+	var body := Mats.flat(Color(0.82, 0.83, 0.85), 0.35, 0.4)
+	box(n, Vector3(0.06, 0.06, 0.24), Vector3(0, 0.1, -0.12), body)
+	box(n, Vector3(0.14, 0.12, 0.3), Vector3(0, 0, 0.06), body, Vector3(0.35, 0, 0))
+	cyl(n, 0.045, 0.05, Vector3(0, -0.06, 0.22), Mats.flat(Color(0.02, 0.02, 0.03), 0.1, 0.8), Vector3(PI / 2 + 0.35, 0, 0))
+	sphere(n, 0.012, Vector3(0.05, 0.03, 0.19), Mats.flat(Color(1, 0.1, 0.05), 0.4, 0.0, 2.0))
+
+## A wall of vertical steel bars centred on "at".
+static func bars(world: Node3D, at: Vector3, width: float, height := 3.0) -> void:
+	var steel := Mats.pbr("metal", Color(0.45, 0.47, 0.5), 1.0, 0.4, 0.8)
+	var n := int(width / 0.16) + 1
+	for i in n:
+		cyl(world, 0.018, height, at + Vector3(-width / 2 + i * width / maxi(n - 1, 1), height / 2, 0), steel)
+	for y in [0.15, height * 0.55, height - 0.05]:
+		box(world, Vector3(width + 0.06, 0.07, 0.06), at + Vector3(0, y, 0), steel)
+
+## Walk-through metal detector. Returns the indicator mesh so it can change colour.
+static func detector(world: Node3D, at: Vector3) -> MeshInstance3D:
+	var grey := Mats.flat(Color(0.55, 0.57, 0.6), 0.4, 0.5)
+	for x in [-0.55, 0.55]:
+		box(world, Vector3(0.14, 2.2, 0.5), at + Vector3(x, 1.1, 0), grey)
+		box(world, Vector3(0.02, 1.8, 0.3), at + Vector3(x * 0.86, 1.1, 0), Mats.flat(Color(0.1, 0.12, 0.14), 0.3))
+	box(world, Vector3(1.24, 0.2, 0.5), at + Vector3(0, 2.3, 0), grey)
+	return box(world, Vector3(0.4, 0.09, 0.02), at + Vector3(0, 2.3, 0.26), Mats.flat(Color(0.2, 0.9, 0.3), 0.3, 0.0, 1.5))
+
+## Passenger bus facing +X with real window openings.
+static func bus(parent: Node3D, color: Color, sign_text: String) -> Node3D:
+	var n := Node3D.new()
+	parent.add_child(n)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = color
+	paint.metallic = 0.25
+	paint.roughness = 0.3
+	var glass := Mats.flat(Color(0.22, 0.34, 0.45), 0.05, 0.8)
+	var dark := Mats.flat(Color(0.05, 0.05, 0.055), 0.55)
+	var prof := PackedVector2Array([Vector2(-4.0, 0.55), Vector2(3.7, 0.55), Vector2(4.0, 0.8), Vector2(4.0, 1.55), Vector2(-4.0, 1.55)])
+	mesh(n, extrude(prof, 2.4, 0.08), paint, Vector3.ZERO)
+	box(n, Vector3(7.95, 0.22, 2.4), Vector3(0, 2.72, 0), paint)
+	for i in 7:
+		var x := -3.9 + i * 1.3
+		box(n, Vector3(0.1, 1.1, 2.4), Vector3(x, 2.1, 0), paint)
+		if i < 6:
+			box(n, Vector3(1.2, 1.05, 2.34), Vector3(x + 0.65, 2.1, 0), glass)
+	box(n, Vector3(0.08, 1.1, 2.3), Vector3(3.95, 2.1, 0), glass)
+	for z in [-1.0, 1.0]:
+		box(n, Vector3(7.9, 0.1, 0.02), Vector3(0, 1.3, z * 1.21), Mats.flat(Color(0.92, 0.92, 0.9), 0.4))
+		for x in [-2.7, 2.6]:
+			wheel(n, Vector3(x, 0.52, z * 1.14), 0.52)
+		box(n, Vector3(0.05, 0.14, 0.34), Vector3(4.02, 1.0, z * 0.75), Mats.flat(Color(0.98, 0.96, 0.85), 0.1, 0.3, 1.2))
+		box(n, Vector3(0.05, 0.16, 0.24), Vector3(-4.02, 1.1, z * 0.85), Mats.flat(Color(0.75, 0.04, 0.02), 0.2, 0.2, 0.8))
+	box(n, Vector3(0.85, 1.95, 0.02), Vector3(2.6, 1.55, 1.22), dark)
+	text(n, sign_text, Vector3(-0.2, 1.05, 1.23), 0.3, Color.WHITE)
+	blob(n, Vector3.ZERO, Vector2(9.0, 3.4), 0.75)
+	return n
+
+static func rubble(world: Node3D, at: Vector3, spread: float, count: int, seed: int) -> void:
+	var r := RandomNumberGenerator.new()
+	r.seed = seed
+	var con := Mats.pbr("concrete", Color(0.8, 0.78, 0.74), 0.8)
+	var brick := Mats.pbr("brick", Color.WHITE, 1.0)
+	for i in count:
+		var s := r.randf_range(0.12, 0.6)
+		box(world, Vector3(s * r.randf_range(0.8, 1.8), s * 0.5, s), at + Vector3(r.randf_range(-spread, spread), s * 0.18, r.randf_range(-spread * 0.5, spread * 0.5)), con if i % 3 else brick, Vector3(r.randf() * 0.5, r.randf() * 3.0, r.randf() * 0.5))
+
+static func fire(world: Node3D, at: Vector3, scale := 1.0, light := true) -> void:
+	var p := CPUParticles3D.new()
+	p.amount = 36
+	p.lifetime = 0.9
+	p.preprocess = 1.0
+	p.position = at
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.35 * scale
+	p.direction = Vector3(0, 1, 0)
+	p.spread = 14.0
+	p.initial_velocity_min = 0.9 * scale
+	p.initial_velocity_max = 2.2 * scale
+	p.gravity = Vector3(0, 1.0, 0)
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 0.82, 0.3, 0.95))
+	grad.set_color(1, Color(0.8, 0.12, 0.02, 0.0))
+	p.color_ramp = grad
+	var q := QuadMesh.new()
+	q.size = Vector2(0.5, 0.7) * scale
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.vertex_color_use_as_albedo = true
+	var gt := GradientTexture2D.new()
+	var g2 := Gradient.new()
+	g2.set_color(0, Color(1, 1, 1, 1))
+	g2.set_color(1, Color(1, 1, 1, 0))
+	gt.gradient = g2
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	m.albedo_texture = gt
+	q.material = m
+	p.mesh = q
+	world.add_child(p)
+	if light:
+		omni(world, at + Vector3(0, 0.8, 0.3), Color(1.0, 0.5, 0.15), 1.6 * scale, 6.0)
+
+## Person placed in a scene with a contact shadow.
+static func person(world: Node3D, spec: Dictionary, at: Vector3, yaw := 0.0) -> Human:
+	var h := Human.create(spec)
+	h.position = at
+	h.rotation.y = yaw
+	world.add_child(h)
+	blob(h, Vector3.ZERO, Vector2(0.8, 0.7))
+	return h

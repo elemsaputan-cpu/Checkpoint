@@ -48,7 +48,7 @@ func build_world() -> void:
 	focus_body = Vector3(1.2, 1.05, -0.8)
 	dist_body = 7.4
 	base_pitch = 0.16
-	Scenery.environment(world, ["day", "dusk", "overcast", "night"][(day - 1) % 4])
+	Scenery.environment(world, mood(["day", "dusk", "overcast", "night"][(day - 1) % 4]))
 	Scenery.ground(world, "asphalt", Vector2(70, 70), 0.3)
 	var white := Mats.flat(Color(0.82, 0.82, 0.78), 0.8)
 	var yellow := Mats.flat(Color(0.85, 0.65, 0.08), 0.7)
@@ -140,8 +140,8 @@ func decisions() -> Array:
 	return [["refuse", "REFUSE", UI.BAD], ["clear", "CLEAR", UI.GOOD]]
 
 func shift_start() -> void:
-	state.k9 = 3 + (2 if Save.has("k9") else 0)
-	state.secondary = 2
+	state.k9 = supply_of(3 + (2 if Save.has("k9") else 0))
+	state.secondary = supply_of(2)
 
 func make_case(i: int) -> Dictionary:
 	var spec := Human.random_spec(rng)
@@ -156,7 +156,7 @@ func make_case(i: int) -> Dictionary:
 		"declared": declared, "weight": declared + rng.randi_range(-25, 35), "passengers": passengers, "listed": passengers, "violations": [], "contraband": "", "hidden": "", "stowaway": false,
 		"lic_exp": today() + rng.randi_range(30, 1200) * 86400, "reg_exp": today() + rng.randi_range(20, 400) * 86400, "genuine": true, "photo_spec": spec,
 		"db_plate": plate, "db_vin": vin, "db_colour": colour}
-	if rng.randf() < 0.5:
+	if rng.randf() < threat(0.5):
 		var pool := ["lic", "reg", "photo"]
 		if day >= 2: pool += ["plate", "vin", "colour"]
 		if day >= 3: pool += ["contraband", "contraband", "contraband", "overweight"]
@@ -435,7 +435,7 @@ func depart(decision: String) -> void:
 	tw.tween_callback(next_case)
 
 func failure() -> String:
-	return "Four serious errors in one shift. You have been removed from the line." if mistakes >= 4 else ""
+	return "%d serious errors. You have been removed from the line." % mistakes if mistakes >= lives() else ""
 
 func status_text() -> String:
-	return "Errors %d/4" % mistakes
+	return "Errors %d/%d" % [mistakes, lives()]

@@ -96,6 +96,9 @@ static func random_spec(rng: RandomNumberGenerator, opt := {}) -> Dictionary:
 
 ## Uniformed staff (officers, medics, guards).
 static func staff_spec(rng: RandomNumberGenerator, kind: String) -> Dictionary:
+	var team: String = Save.data.equipped.team
+	if team != "":
+		rng.state = hash("%s|%d" % [team, rng.state])
 	var s := random_spec(rng, {"age": rng.randf_range(0.05, 0.5)})
 	s.hair = "short" if s.male else "bun"
 	s.glasses = false
@@ -110,6 +113,10 @@ static func staff_spec(rng: RandomNumberGenerator, kind: String) -> Dictionary:
 			o.shirt_rgb = Color(0.25, 0.28, 0.17); o.pants_rgb = Color(0.2, 0.22, 0.14); s.cap = Color(0.2, 0.23, 0.14); o.vest = Color(0.16, 0.17, 0.12); s.gun = true
 		"guard":
 			o.shirt_rgb = Color(0.55, 0.62, 0.72); o.pants_rgb = Color(0.08, 0.09, 0.11); o.vest = Color(0.85, 0.6, 0.05); s.cap = Color(0.1, 0.12, 0.16)
+	var uniform: String = Save.data.equipped.uniform
+	if uniform != "" and kind in ["police", "guard"]:
+		o.shirt_rgb = Modes.UNIFORMS[uniform]; o.pants_rgb = Modes.UNIFORMS[uniform] * 0.55
+		if s.has("cap"): s.cap = Modes.UNIFORMS[uniform] * 0.8
 	return s
 
 static func create(p_spec: Dictionary) -> Human:

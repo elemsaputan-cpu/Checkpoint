@@ -5,6 +5,11 @@ extends Node
 var main: Node
 var id := ""
 var resume_requested := false
+var mode := "career"             # career, endless, challenge, daily
+var difficulty := "normal"
+var R := {}                      # effective rules for this run
+var caught := 0
+var _clock := 0.0                # seconds spent deciding in this run
 
 var world: Node3D
 var cam: Camera3D
@@ -62,6 +67,11 @@ func rules(_d: int) -> String: return ""
 func handbook() -> String: return rules(day)
 func tips() -> Array: return []
 func case_count(d: int) -> int: return mini(5 + d, 10)
+func ambience_name() -> String: return "amb_" + {"checkpoint": "office", "zombie": "zombie", "border": "border", "quarantine": "quarantine"}.get(id, "office")
+func mood(normal: String) -> String:
+	var sky: String = Save.data.equipped.sky
+	return sky if sky != "" and normal != "indoor" else normal
+func persistent() -> bool: return mode == "career"
 func build_world() -> void: pass
 func make_case(_i: int) -> Dictionary: return {}
 func tools() -> Array: return []
@@ -78,18 +88,55 @@ func on_tap(_screen_pos: Vector2) -> void: pass
 
 # ------------------------------------------------------------ setup
 
-func _ready() -> void:
-	Save.data["last"] = id
+func _configure() -> void:
 	var g: Dictionary = Save.data.games[id]
-	day = g.day
-	total = case_count(day)
-	if resume_requested and not g.resume.is_empty():
-		var r: Dictionary = g.resume
-		day = int(r.day); index = int(r.index); score = int(r.score); correct = int(r.correct); mistakes = int(r.mistakes)
-		state = r.state
-		total = case_count(day)
+	var resume: Dictionary = g.resume if resume_requested else {}
+	if not resume.is_empty():
+		mode = resume.get("mode", "career")
+		difficulty = resume.get("difficulty", "normal")
 	else:
 		g.resume = {}
+		difficulty = Save.difficulty()
+	if mode == "challenge" or mode == "daily":
+		difficulty = "normal"
+	R = Modes.DIFF[difficulty].duplicate()
+	R.cases = 0
+	day = g.day
+	if mode == "challenge":
+		R.merge(Modes.CHALLENGES[id], true)
+		day = R.day
+	elif mode == "daily":
+		var d := Modes.daily(Save.today())
+		R.merge(d.mod, true)
+		R.cases = d.cases + int(d.mod.get("extra", 0))
+		day = d.day
+	elif mode == "endless":
+		day = 1
+	if not resume.is_empty():
+		day = int(resume.day); index = int(resume.index); score = int(resume.score)
+		correct = int(resume.correct); mistakes = int(resume.mistakes); caught = int(resume.get("caught", 0))
+		_clock = float(resume.get("clock", 0.0))
+		state = resume.state
+	total = 9999 if mode == "endless" else (R.cases if R.cases > 0 else case_count(day))
+
+func lives() -> int:
+	return int(R.lives)
+
+## Probability of something being wrong, scaled by difficulty.
+func threat(p: float) -> float:
+	return clampf(p * float(R.threat), 0.0, 0.85)
+
+## Uses of limited equipment after difficulty.
+func supply_of(n: int) -> int:
+	return maxi(1, n + int(R.res))
+
+func save_resume() -> void:
+	Save.data.games[id].resume = {"day": day, "index": index, "score": score, "correct": correct, "mistakes": mistakes, "caught": caught,
+		"clock": _clock, "state": state, "mode": mode, "difficulty": difficulty}
+
+func _ready() -> void:
+	Save.data["last"] = id
+	_configure()
 	world = Node3D.new()
 	add_child(world)
 	build_world()
@@ -106,7 +153,7 @@ func _ready() -> void:
 	_build_hud()
 	_apply_camera(1.0)
 	Audio.music(music_name())
-	Audio.ambience("amb_" + {"checkpoint": "office", "zombie": "zombie", "border": "border", "quarantine": "quarantine"}[id])
+	Audio.ambience(ambience_name())
 	_briefing()
 
 func _build_hud() -> void:
@@ -181,12 +228,13 @@ func _build_hud() -> void:
 
 func _refresh_top() -> void:
 	lbl_day.text = "Day %d" % day
-	lbl_case.text = "Case %d/%d" % [mini(index + 1, total), total]
+	lbl_case.text = ("Case %d" % (index + 1)) if mode == "endless" else "Case %d/%d" % [mini(index + 1, total), total]
 	var extra := status_text()
-	lbl_score.text = "Score %d / %d" % [score, target()] + ("   " + extra if extra != "" else "")
+	lbl_day.text = {"career": "Day %d" % day, "endless": "Endless %d" % day, "challenge": "Challenge", "daily": "Daily"}[mode]
+	lbl_score.text = ("Score %d" % score if mode == "endless" or mode == "challenge" else "Score %d / %d" % [score, target()]) + ("   " + extra if extra != "" else "")
 
 func target() -> int:
-	return total * 70
+	return 0 if mode == "endless" or mode == "challenge" else total * int(R.target)
 
 func say(text: String, seconds := 6.0) -> void:
 	speech_label.text = "“%s”" % text
@@ -249,8 +297,20 @@ func _apply_camera(k: float) -> void:
 	cam.h_offset = lerpf(cam.h_offset, visible_w * frac * 0.5, k)
 
 func _process(dt: float) -> void:
-	if phase == "inspect" and overlay == null:
+	if phase == "inspect" and overlay == null and pause_menu == null:
 		elapsed += dt
+		_clock += dt
+		if int(R.time) > 0 or R.has("deadline"):
+			var left := []
+			if int(R.time) > 0:
+				left.append("⏱ %d" % maxi(0, ceili(float(R.time) - elapsed)))
+			if R.has("deadline"):
+				left.append("Deadline %d s" % maxi(0, ceili(float(R.deadline) - _clock)))
+			lbl_case.text = "Case %d/%d   %s" % [mini(index + 1, total), total, "  ".join(PackedStringArray(left))]
+			if int(R.time) > 0 and elapsed >= float(R.time):
+				_timeout()
+			elif R.has("deadline") and _clock >= float(R.deadline):
+				_finish()
 	_apply_camera(1.0 - exp(-dt * 6.0))
 
 func _unhandled_input(ev: InputEvent) -> void:
@@ -296,11 +356,22 @@ func _info(heading: String, text: String) -> void:
 
 func _briefing() -> void:
 	phase = "briefing"
-	var head := "Day %d briefing" % day
-	var intro := "Arrivals this shift: [b]%d[/b]     Target score: [b]%d[/b]\n\n" % [total, target()]
+	var head: String = {"career": "Day %d briefing" % day, "endless": "Endless mode", "challenge": "Challenge: %s" % Modes.CHALLENGES[id].name, "daily": "Daily challenge"}[mode]
+	var intro := "Difficulty: [b]%s[/b]" % R.name if mode in ["career", "endless"] else "[color=#dbad4d][b]%s[/b][/color] %s" % [R.get("name", ""), R.get("desc", "")]
+	if mode == "daily":
+		intro = "[color=#dbad4d][b]%s[/b][/color]: %s" % [Modes.daily(Save.today()).mod.name, Modes.daily(Save.today()).mod.desc]
+	if mode == "endless":
+		intro += "     The shift never ends; it gets harder every four cases."
+	else:
+		intro += "     Cases: [b]%d[/b]" % total
+	if target() > 0:
+		intro += "     Target score: [b]%d[/b]" % target()
+	intro += "\nMistakes that end the run: [b]%d[/b]" % lives()
+	if int(R.time) > 0:
+		intro += "     Time per case: [b]%d s[/b]" % R.time
 	if index > 0:
-		intro = "[color=#7fd694]Resuming shift: %d of %d already decided.[/color]\n\n" % [index, total] + intro
-	_dialog(head, [UI.rich(intro + rules(day))], [
+		intro = "[color=#7fd694]Resuming: %d case(s) already decided.[/color]\n" % index + intro
+	_dialog(head, [UI.rich(intro + "\n\n" + rules(day))], [
 		UI.button("Main menu", func(): main.goto_menu(), UI.NEUTRAL),
 		UI.button("Begin shift", _begin, UI.GOOD, Vector2(260, 68))])
 
@@ -330,13 +401,18 @@ func _tutorial(i: int) -> void:
 func next_case() -> void:
 	close_dialog()
 	close_panel()
-	if index >= total:
+	if index >= total or (R.has("deadline") and _clock >= float(R.deadline)):
 		_finish()
 		return
 	phase = "arriving"
 	_fill_bar(false)
-	rng.seed = hash("%s|%d|%d|%d" % [id, day, index, Save.data.games[id].shifts])
+	if mode == "endless":
+		day = 1 + index / 4
+	var salt := Save.today() if mode == "daily" else str(Save.data.games[id].shifts)
+	rng.seed = hash("%s|%d|%d|%s|%s" % [id, day, index, salt, mode])
 	case = make_case(index)
+	if difficulty == "expert" and case.has("spec"):
+		case.spec.erase("mood")
 	_refresh_top()
 	spawn_subject(case.spec)
 	arrive()
@@ -409,9 +485,12 @@ func decide(decision: String) -> void:
 			note += "\n[i]Your union representative waived the score penalty.[/i]"
 	score += points
 	index += 1
-	Save.record_decision(id, res.correct, points, res.correct and res.get("stopped", false))
+	var stopped: bool = res.correct and res.get("stopped", false)
+	if stopped:
+		caught += 1
+	Save.record_decision(id, res.correct, points, stopped, R.reward)
 	if index < total:
-		Save.data.games[id].resume = {"day": day, "index": index, "score": score, "correct": correct, "mistakes": mistakes, "state": state}
+		save_resume()
 	Save.save()
 	_refresh_top()
 	close_panel()
@@ -452,7 +531,7 @@ func _leave(decision: String) -> void:
 	depart(decision)
 
 func depart(decision: String) -> void:
-	var good := decision in ["approve", "allow", "clear"]
+	var good := decision in ["approve", "allow", "clear", "admit", "board", "accept"]
 	subject.mode = "walk"
 	var goal := subject.position + (Vector3(3.2, 0, -0.3) if good else Vector3(-3.4, 0, -0.6))
 	var tw := subject.create_tween()
@@ -461,29 +540,59 @@ func depart(decision: String) -> void:
 	tw.tween_callback(next_case)
 	_footsteps(4)
 
+func _run_result(passed: bool, failed: bool) -> Array:
+	return Save.record_run(id, {"mode": mode, "difficulty": difficulty, "score": score, "correct": correct, "handled": index, "mistakes": mistakes, "passed": passed, "failed": failed})
+
 func _finish() -> void:
 	phase = "done"
+	close_panel()
 	var passed := score >= target()
-	var text := "Correct decisions: [b]%d of %d[/b]\nMistakes: [b]%d[/b]\nFinal score: [b]%d[/b]   (target %d)\n" % [correct, total, mistakes, score, target()]
+	var late: bool = R.has("deadline") and index < total
+	if mode == "challenge":
+		passed = not late and caught >= int(R.get("catch", 0))
+	elif mode == "daily":
+		passed = passed and not late
+	var text := "Correct decisions: [b]%d of %d[/b]\nMistakes: [b]%d[/b]\nFinal score: [b]%d[/b]" % [correct, index, mistakes, score]
+	if target() > 0:
+		text += "   (target %d)" % target()
+	if late:
+		text += "\n[color=#ff8a80]The deadline passed.[/color]"
 	text += shift_report()
-	Save.record_shift(id, score, mistakes, passed)
-	text += "\n\n" + ("[color=#7fd694]Target reached. Day %d is unlocked.[/color]" % (day + 1) if passed else "[color=#ffb74d]Below target. Repeat day %d to advance.[/color]" % day)
+	text += "\n\n[color=#dbad4d]%s[/color]" % "\n".join(PackedStringArray(_run_result(passed, false)))
+	match mode:
+		"career": text += "\n\n" + ("[color=#7fd694]Target reached. Day %d is unlocked.[/color]" % (day + 1) if passed else "[color=#ffb74d]Below target. Repeat day %d to advance.[/color]" % day)
+		"challenge", "daily": text += "\n\n" + ("[color=#7fd694][b]SUCCESS[/b][/color]" if passed else "[color=#ff8a80][b]NOT COMPLETED[/b][/color]")
 	Audio.play("levelup" if passed else "bad")
+	var again: String = "Next shift" if passed and mode == "career" else "Play again"
 	_dialog("End of shift report", [UI.rich(text)], [
 		UI.button("Main menu", func(): main.goto_menu()),
-		UI.button("Next shift" if passed else "Try again", func(): main.goto_game(id), UI.GOOD, Vector2(260, 68))])
+		UI.button(again, func(): main.goto_game(id, false, mode), UI.GOOD, Vector2(260, 68))])
 
 func _game_over(reason: String) -> void:
 	phase = "done"
-	Save.data.games[id].resume = {}
-	Save.data.games[id].shifts += 1
-	Save.data.played += 1
-	Save.data.games[id].best = maxi(Save.data.games[id].best, score)
-	Save.save()
+	close_panel()
+	var lines := _run_result(false, true)
 	Audio.play("alarm")
-	_dialog("GAME OVER", [UI.rich("[center]%s\n\nScore: %d   •   Correct: %d[/center]" % [reason, score, correct])], [
+	_dialog("GAME OVER", [UI.rich("[center]%s\n\nScore: %d   •   Correct: %d of %d\n[color=#dbad4d]%s[/color][/center]" % [reason, score, correct, index, "\n".join(PackedStringArray(lines))])], [
 		UI.button("Main menu", func(): main.goto_menu()),
-		UI.button("Retry day %d" % day, func(): main.goto_game(id), UI.WARN, Vector2(260, 68))], 900)
+		UI.button("Retry", func(): main.goto_game(id, false, mode), UI.WARN, Vector2(260, 68))], 900)
+
+## The clock ran out on the current case.
+func _timeout() -> void:
+	phase = "feedback"
+	mistakes += 1
+	score -= 50
+	index += 1
+	Save.record_decision(id, false, -50, false)
+	if index < total:
+		save_resume()
+	Save.save()
+	_refresh_top()
+	close_panel()
+	_fill_bar(false)
+	Audio.play("bad")
+	_dialog("Too slow", [UI.rich("[center]The queue will not wait. This case counts as a mistake (-50).[/center]")],
+		[UI.button("Continue", _leave.bind("timeout"), UI.GOOD, Vector2(260, 68))], 900)
 
 # ------------------------------------------------------------ pause / back
 
@@ -491,10 +600,13 @@ func pause() -> void:
 	if pause_menu:
 		return
 	get_tree().paused = true
-	pause_menu = UI.modal(ui, "Paused", [UI.label("Progress is saved after every decision.", 24, UI.DIM)], [
+	var buttons := [
 		UI.button("Quit to menu", func(): Save.save(); main.goto_menu(), UI.BAD),
 		UI.button("Sound: " + ("off" if Save.data.settings.mute else "on"), _toggle_mute),
-		UI.button("Resume", unpause, UI.GOOD)], 800)
+		UI.button("Resume", unpause, UI.GOOD)]
+	if mode == "endless" and index > 0:
+		buttons.insert(2, UI.button("End run & record", func(): unpause(); close_dialog(); _finish(), UI.WARN, Vector2(240, 64)))
+	pause_menu = UI.modal(ui, "Paused", [UI.label("Progress is saved after every decision.", 24, UI.DIM)], buttons, 900)
 	pause_menu.process_mode = Node.PROCESS_MODE_ALWAYS
 
 func _toggle_mute() -> void:

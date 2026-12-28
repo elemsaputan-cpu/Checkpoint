@@ -118,7 +118,7 @@ func decisions() -> Array:
 	return [["isolate", "ISOLATE", UI.BAD], ["quarantine", "QUARANTINE", UI.WARN], ["clear", "CLEAR", UI.GOOD]]
 
 func shift_start() -> void:
-	var saved: Dictionary = Save.data.games.quarantine.get("wards", {})
+	var saved: Dictionary = Save.data.games.quarantine.get("wards", {}) if persistent() else {}
 	if saved.is_empty():
 		saved = {"isolation": 0, "quarantine": 0, "community": 0}
 	state.w = saved.duplicate(true)
@@ -126,7 +126,7 @@ func shift_start() -> void:
 	state.w.isolation = int(maxf(0, state.w.isolation - 2))
 	state.w.quarantine = int(maxf(0, state.w.quarantine - 3))
 	state.w.community = int(maxf(0, state.w.community - 2))
-	state.tests = 3 + (2 if Save.has("lab") else 0)
+	state.tests = supply_of(3 + (2 if Save.has("lab") else 0))
 
 func status_text() -> String:
 	if not state.has("w"): return ""
@@ -146,6 +146,8 @@ func make_case(i: int) -> Dictionary:
 	var dk: String = pick(diseases)
 	var d: Dictionary = DISEASES[dk]
 	var roll := rng.randf()
+	if float(R.threat) > 1.0 and roll < 0.46: roll = roll if rng.randf() > float(R.threat) - 1.0 else rng.randf_range(0.46, 0.93)
+	elif float(R.threat) < 1.0 and roll >= 0.66 and rng.randf() < 1.0 - float(R.threat): roll = 0.1
 	var kind := "healthy" if roll < 0.24 else ("mimic" if roll < 0.46 else ("exposed" if roll < 0.66 else ("infected" if roll < 0.93 else "oldtravel")))
 	var c := {"name": random_name(spec.male), "kind": kind, "disease": dk, "temp": rng.randf_range(36.3, 37.1), "lungs": "Clear breath sounds.", "symptoms": "None. I feel well.", "skin": "No rash or lesions.", "tremor": false, "travel": [], "test": false,
 		"vaccine": pick(["Routine shots up to date", "No vaccination card", "Tetanus booster 2029"])}
@@ -290,11 +292,13 @@ func judge(decision: String) -> Dictionary:
 	return r
 
 func failure() -> String:
-	if state.has("w") and state.w.community >= 10:
-		Save.data.games.quarantine.erase("wards")
-		return "Ten community cases. The outbreak is out of control."
+	if state.has("w") and (state.w.community >= 10 or mistakes >= lives() + 2):
+		if persistent():
+			Save.data.games.quarantine.erase("wards")
+		return "Ten community cases. The outbreak is out of control." if state.w.community >= 10 else "Too many wrong calls. You have been relieved of duty."
 	return ""
 
 func shift_report() -> String:
-	Save.data.games.quarantine["wards"] = state.w.duplicate(true)
+	if persistent():
+		Save.data.games.quarantine["wards"] = state.w.duplicate(true)
 	return "Isolation: %d   Quarantine: %d   Community cases: %d" % [state.w.isolation, state.w.quarantine, state.w.community]

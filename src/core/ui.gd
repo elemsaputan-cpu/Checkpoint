@@ -40,6 +40,11 @@ static func theme() -> Theme:
 	t.set_font_size("normal_font_size", "RichTextLabel", 23)
 	t.set_font_size("bold_font_size", "RichTextLabel", 23)
 	t.set_stylebox("normal", "LineEdit", box(Color(0.05, 0.07, 0.1), 8, ACCENT, 1))
+	for state in [["scroll", Color(1, 1, 1, 0.1)], ["grabber", ACCENT], ["grabber_highlight", ACCENT], ["grabber_pressed", ACCENT]]:
+		var sb := box(state[1], 6, Color.TRANSPARENT, 0, 0)
+		sb.content_margin_left = 6
+		sb.content_margin_right = 6
+		t.set_stylebox(state[0], "VScrollBar", sb)
 	_theme = t
 	return t
 
@@ -78,10 +83,7 @@ static func hbox(sep := 10) -> HBoxContainer:
 	return h
 
 static func scroll(content: Control) -> ScrollContainer:
-	var s := ScrollContainer.new()
-	s.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	s.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	s.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var s: ScrollContainer = preload("res://src/core/touch_scroll.gd").new()
 	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	s.add_child(content)
 	return s

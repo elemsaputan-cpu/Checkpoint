@@ -28,7 +28,7 @@ func rules(d: int) -> String:
 		t += "• Scan baggage. [b]Weapons, blades, explosives and narcotics[/b] are forbidden.\n"
 	if d >= 5:
 		t += "• [color=#ff8a80]Entry from %s is SUSPENDED today.[/color]\n" % banned_nation()
-	return t + "\nFour wrong decisions in one shift and you are suspended."
+	return t + "\nToo many wrong decisions and you are suspended."
 
 func tips() -> Array:
 	return [["Documents", "Tap [b]Documents[/b] (or the papers on your desk) to read everything the traveller handed over. Compare the photo with the face — use [b]Face[/b] to look closely."],
@@ -41,7 +41,7 @@ func build_world() -> void:
 	spot = Vector3(0, 0, -0.55)
 	focus_body = Vector3(0, 1.2, 0)
 	dist_body = 2.9
-	Scenery.environment(world, "indoor" if day % 3 else "dusk")
+	Scenery.environment(world, "indoor" if day % 3 else mood("dusk"))
 	Scenery.ground(world, "tiles", Vector2(16, 12), 0.7)
 	var wall := Mats.pbr("plaster", Color(0.62, 0.68, 0.72), 0.5)
 	var trim := Mats.pbr("metal", Color(0.3, 0.33, 0.38), 1.0, 0.4, 0.7)
@@ -145,7 +145,7 @@ func make_case(i: int) -> Dictionary:
 		c.bag.append(pick(HARMLESS))
 
 	# ---- violations
-	if rng.randf() < 0.48:
+	if rng.randf() < threat(0.48):
 		var pool := ["expired", "photo"]
 		if day >= 2:
 			pool += ["name", "idno", "dob"]
@@ -339,10 +339,10 @@ func judge(decision: String) -> Dictionary:
 	return r
 
 func failure() -> String:
-	return "Four citations in one shift. You have been suspended." if mistakes >= 4 else ""
+	return "%d citations. You have been suspended." % mistakes if mistakes >= lives() else ""
 
 func status_text() -> String:
-	return "Citations %d/4" % mistakes
+	return "Citations %d/%d" % [mistakes, lives()]
 
 func shift_report() -> String:
 	return "Citations this shift: [b]%d[/b]" % mistakes

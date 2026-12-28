@@ -27,12 +27,12 @@ func tips() -> Array:
 
 func case_count(d: int) -> int: return mini(4 + d, 10)
 
-func beds() -> int: return 3 + (1 if Save.has("beds") else 0)
+func beds() -> int: return int(R.get("beds", 3 + (1 if Save.has("beds") else 0)))
 
 func _settlement() -> Dictionary:
 	if state.has("s"):
 		return state.s
-	var saved: Dictionary = Save.data.games.zombie.get("settlement", {})
+	var saved: Dictionary = Save.data.games.zombie.get("settlement", {}) if persistent() else {}
 	if saved.is_empty():
 		saved = {"population": 40, "food": 60, "medicine": 10, "morale": 70, "quarantine": []}
 	state.s = saved.duplicate(true)
@@ -43,7 +43,7 @@ func build_world() -> void:
 	focus_body = Vector3(0, 1.18, 0)
 	dist_body = 2.9
 	var night := day % 2 == 0
-	Scenery.environment(world, "night" if night else "overcast")
+	Scenery.environment(world, mood("night" if night else "overcast"))
 	Scenery.ground(world, "ground", Vector2(70, 70), 0.3)
 	var g := Scenery.gate(world, Vector3(2.4, 0, -6.0), 4.4)
 	Scenery.text(g, "HAVEN SETTLEMENT\nSTOP — SCREENING REQUIRED", Vector3(0, 3.45, 0.24), 0.2, Color(0.95, 0.85, 0.6))
@@ -108,7 +108,7 @@ func decisions() -> Array:
 
 func shift_start() -> void:
 	var s := _settlement()
-	state.tests = 2 + (2 if Save.has("lab") else 0) + (1 if s.medicine >= 12 else 0)
+	state.tests = supply_of(2 + (2 if Save.has("lab") else 0) + (1 if s.medicine >= 12 else 0))
 	var report: Array = []
 	for p in s.quarantine:
 		if p.infected:
@@ -149,6 +149,8 @@ func make_case(i: int) -> Dictionary:
 	if day == 1 and kind in ["early", "forged", "contaminated"]: kind = "bitten" if kind == "forged" else "odd"
 	if day == 2 and kind == "forged": kind = "hidden"
 	if day >= 3 and rng.randf() < 0.08: kind = "forged"
+	if kind in ["healthy", "odd"] and rng.randf() < float(R.threat) - 1.0: kind = "bitten" if day == 1 else pick(["bitten", "hidden", "early"])
+	elif kind in ["bitten", "hidden"] and rng.randf() < 1.0 - float(R.threat): kind = "healthy"
 	var spec := Human.random_spec(rng, {"backpack_": true})
 	spec.outfit.sleeve = 0.97
 	spec.outfit.backpack = rng.randf() < 0.55
@@ -336,11 +338,14 @@ func failure() -> String:
 	if s.morale <= 0: reason = "Morale collapsed. The settlement has torn itself apart."
 	elif s.food <= 0: reason = "The food is gone. The settlement is abandoned."
 	elif s.population <= 20: reason = "Too few survivors remain to hold the walls."
-	if reason != "":
+	if reason == "" and mistakes >= lives() + 2:
+		reason = "The council has lost faith in you and relieved you of the gate."
+	if reason != "" and persistent():
 		Save.data.games.zombie.erase("settlement")
 	return reason
 
 func shift_report() -> String:
 	var s := _settlement()
-	Save.data.games.zombie["settlement"] = s.duplicate(true)
+	if persistent():
+		Save.data.games.zombie["settlement"] = s.duplicate(true)
 	return "\nSettlement: %d people, food %d, medicine %d, morale %d.\nIn quarantine overnight: %d." % [s.population, s.food, s.medicine, s.morale, s.quarantine.size()]

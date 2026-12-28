@@ -29,11 +29,11 @@ func _run() -> void:
 	await wait(1.0)
 	if only in ["", "menu"]:
 		await shot("menu")
-		for p in ["games", "help"]:
+		for p in ["games", "challenges", "profile", "shop", "settings", "help"]:
 			main.screen.show_page(p)
 			await wait(0.3)
 			await shot("menu_" + p)
-	for id in ["checkpoint", "zombie", "border", "quarantine"]:
+	for id in ["checkpoint", "zombie", "border", "quarantine", "prison", "evac", "night", "supply"]:
 		if only != "" and only != id: continue
 		var sv: Node = root.get_node("Save")
 		sv.data.games[id].day = day
