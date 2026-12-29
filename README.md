@@ -1,6 +1,6 @@
 # CHECKPOINT: THE COLLECTION
 
-Offline Android game with eight 3D inspection, surveillance and survival mini-games. Godot 4.7.2, GL Compatibility renderer. Version 1.2.0.
+Offline Android game with eight 3D inspection, surveillance and survival mini-games. Godot 4.7.2, GL Compatibility renderer. Version 1.3.0.
 
 | Mini-game | What you do | Decisions |
 |---|---|---|
@@ -14,7 +14,7 @@ Offline Android game with eight 3D inspection, surveillance and survival mini-ga
 | Supply Inspector | Manifests, counting, contamination, stock levels | Accept / Reject |
 
 Places: seven Philippine-inspired locations included and four more to unlock; choose one per mini-game.
-Ranks: a 16-step career ladder with insignia, plus a title in each mini-game.
+Ranks: a 30-rank career ladder with insignia, plus a title in each mini-game.
 Shop: equipment, one-use supplies, places, desk decorations, uniforms, teams and skies.
 
 Shared: player level, per-game levels, credits, equipment, cosmetics, achievements, records, history, daily missions,
@@ -22,13 +22,8 @@ Easy / Normal / Hard / Expert, endless mode, one challenge per game and an offli
 Hard opens at level 3 (or day 3 in any game); Expert at level 6 or by passing a Hard shift.
 
 ## Upload to GitHub (no extra software needed)
-GitHub's web upload accepts at most 100 files at a time, so upload in **two batches**. The update ZIP has one folder per batch.
-1. Extract the ZIP.
-2. In your repository choose **Add file > Upload files**. Open `1-upload-first`, select everything inside it, drag it in, then **Commit changes**.
-3. Do the same with everything inside `2-upload-second`.
-4. Files with the same names are replaced.
-
-The build started by the first batch may fail or be unimportant. Use the run for the second commit.
+Choose **Add file > Upload files**, drag in the folders and files from the extracted update ZIP, then **Commit changes**.
+Files with the same names are replaced. GitHub accepts at most 100 files at a time, so upload a full copy of the project in two batches.
 
 ## Build the APK with GitHub Actions
 1. Open the **Actions** tab. "Build Android APK" runs on every commit; you can also press **Run workflow**.
@@ -38,6 +33,12 @@ The build started by the first batch may fail or be unimportant. Use the run for
 ## Install on a phone
 Copy the APK to the phone, open it, and allow "install unknown apps" when asked. Android 7.0 (API 24) or newer, ARM phones.
 Install over the old version (do not uninstall it first) to keep your saved progress.
+
+## Graphics and heat
+Settings > Graphics offers Battery saver (720 lines, 30 fps), Balanced (900 lines, up to 60 fps) and Sharp (full resolution).
+3D MSAA is deliberately off: Godot 4.7 has open reports of a memory leak with it on Android phones with Mali graphics
+(godotengine/godot issues 124258 and 126228). Do not switch it back on without checking those.
+The Settings page also shows app memory and whether the last session closed unexpectedly.
 
 ## Signing
 `tools/sample.keystore` (alias `androiddebugkey`, password `android`) is a public sample key so that new builds

@@ -7,6 +7,7 @@ const BANDS := {"green": Color(0.1, 0.85, 0.25), "orange": Color(1.0, 0.5, 0.05)
 const INTRUDERS := ["climber", "prowler", "loiter", "impostor"]
 
 var feed := 0
+var _wall_frame := 0
 var wall_view := false
 var events: Array = []
 var actors := {}                 # event index -> Node3D
@@ -496,7 +497,7 @@ func use_tool(t: String) -> void:
 		"wall":
 			wall_view = not wall_view
 			for sv in viewports:
-				sv.render_target_update_mode = SubViewport.UPDATE_ALWAYS if wall_view else SubViewport.UPDATE_DISABLED
+				sv.render_target_update_mode = SubViewport.UPDATE_ONCE if wall_view else SubViewport.UPDATE_DISABLED
 		"nv":
 			nv_on = not nv_on
 		"flood":
@@ -514,7 +515,14 @@ func use_tool(t: String) -> void:
 
 # ------------------------------------------------------------ per frame
 
+## The monitor wall redraws one screen every other frame, like real CCTV, instead of all six every frame.
+func _refresh_wall() -> void:
+	_wall_frame += 1
+	if wall_view and _wall_frame % 2 == 0:
+		viewports[(_wall_frame / 2) % viewports.size()].render_target_update_mode = SubViewport.UPDATE_ONCE
+
 func _process(dt: float) -> void:
+	_refresh_wall()
 	_apply_camera(1.0 - exp(-dt * 8.0))
 	if phase != "inspect" or overlay != null or pause_menu != null:
 		return

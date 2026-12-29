@@ -325,6 +325,8 @@ func _page_ranks(v: VBoxContainer) -> void:
 		list.add_child(UI.label("%s:  %s   (%s)" % [main.REGISTRY[id].title, Ranks.game_title(id), more], 23, UI.TEXT, true))
 	list.add_child(UI.label("CAREER LADDER", 28, UI.ACCENT))
 	for i in Ranks.LADDER.size():
+		if Ranks.GROUPS.has(i):
+			list.add_child(UI.label(Ranks.GROUPS[i], 22, UI.DIM))
 		var row := UI.hbox(16)
 		row.add_child(Ranks.badge(i, 56))
 		var l := UI.label("%s%s   —   %d XP" % ["▶ " if i == now else "", Ranks.LADDER[i][1], Ranks.LADDER[i][0]], 25, UI.ACCENT if i == now else (UI.TEXT if i < now else UI.DIM))
@@ -464,13 +466,15 @@ func _page_settings(v: VBoxContainer) -> void:
 		c.toggled.connect(func(x): s[e[1]] = x; Audio.apply(); Save.save())
 		list.add_child(c)
 	var q := UI.hbox(12)
-	var l := UI.label("3D resolution", 28)
+	var l := UI.label("Graphics", 28)
 	l.custom_minimum_size.x = 340
 	q.add_child(l)
-	for e in [["Performance", 0.65], ["Balanced", 0.8], ["Sharp", 1.0]]:
-		q.add_child(UI.button(("● " if is_equal_approx(s.scale, e[1]) else "") + e[0], func():
-			s.scale = e[1]; main.apply_graphics(); Save.save(); show_page("settings")))
+	for e in [["Battery saver", "saver"], ["Balanced", "balanced"], ["Sharp", "sharp"]]:
+		q.add_child(UI.button(("● " if s.graphics == e[1] else "") + e[0], func():
+			s.graphics = e[1]; main.apply_graphics(); Save.save(); show_page("settings")))
 	list.add_child(q)
+	list.add_child(UI.label("Battery saver runs cooler at 30 frames per second. Balanced is recommended. Sharp uses the full screen resolution and runs warmer.", 19, UI.DIM, true))
+	list.add_child(UI.label(main.perf.report(), 21, UI.TEXT, true))
 	list.add_child(UI.button("Reset all progress…", _confirm_reset, UI.BAD, Vector2(340, 64)))
 	list.add_child(UI.label("Human base meshes and morphs: MakeHuman / MPFB (CC0). All other art and audio is original. Engine: Godot (MIT).", 19, UI.DIM, true))
 	list.add_child(UI.button("Open-source licences", func():

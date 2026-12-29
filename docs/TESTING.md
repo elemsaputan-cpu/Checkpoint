@@ -1,20 +1,23 @@
-# Testing report — v1.2.0
+# Testing report — v1.3.0
 
-## Tested (Linux build machine, no GPU)
-- Automated suite `tests/test_game.gd`: **332 checks, 0 failures**, run against a clean copy of the project and
-  against the files extracted from the built APK.
-  - Everything covered in v1.1.0 (all eight games, challenges, endless, daily, difficulty, resume, swipe scrolling).
-  - New: every place builds, every mini-game opens in several places, rank thresholds and one-time promotion bonuses,
-    place/supply/desk/outfit purchases, Call HQ, Commendation Slips, no perks in challenges, new menu pages.
-- Upgrade check: a save written by the v1.1.0 code (mid-shift in all eight games) loaded in v1.2.0; progress kept,
-  no back pay for ranks already earned, and every unfinished shift could be completed.
-- Developer switch re-checked with a temporary script outside the project, then deleted.
-- Visual review of rendered screenshots (software OpenGL) of menus, games and all eleven places.
-- APK: signature, zipalign and package details.
+## Tested (Linux build machine, no GPU, no Android device)
+- Automated suite `tests/test_game.gd`: **371 checks, 0 failures**, on a clean copy of the project and on the files
+  extracted from the built APK.
+- A save made by the v1.2.0 code (unfinished shifts in seven games) loaded in v1.3.0: progress, purchases and
+  shifts kept, new rank worked out from existing experience, no back pay.
+- Memory over repeated shifts in all eight games on the v1.2.0 code: no steady growth on the build machine, so the
+  crash was not reproduced there.
+- Screenshots of the home, settings and rank screens, all 30 badges, the Night Watch monitor wall and a checkpoint shift.
+
+## Crash and heat: what was changed and why
+- The likely crash cause is the engine leak reported for 3D MSAA on Mali graphics. Whether it is what closes the app
+  on the Xiaomi 15T is NOT confirmed. MSAA is now off.
+- Heat: 3D rendered at 900 lines instead of full screen height, 60 fps cap (30 when idle), standing people animated
+  at 30 updates a second, smaller shadow map, Night Watch monitor wall refreshed one screen at a time.
 
 ## NOT tested
-- Not installed or launched on any Android phone or emulator.
-- Frame rate, loading time, memory, battery, heat, touch feel and audio on a device.
+- Not installed or launched on any phone or emulator. Crash fix, temperature, frame rate, battery and the memory
+  readout on Android are all unverified.
 - The GitHub Actions workflow has not been run by the developer of this update.
 
 ## Known limits
@@ -26,10 +29,7 @@
   modify, and short codes can in principle be guessed by brute force.
 
 ## Phone checklist
-1. Install over the old version; your level and credits are still there.
-2. The home screen shows your rank badge; "My Rank" lists the ladder.
-3. Mini-Games: change a place with the "Place" button and start a shift there.
-4. Shop: open all five tabs and buy something.
-5. In a Career shift, use Call HQ (buy it under Supplies first).
-6. Resume any shift you had left unfinished (travellers' names may have changed).
-7. Note any stutter in Metro Manila (try Settings > 3D resolution > Performance).
+1. Install over the old version; progress is kept.
+2. Play for at least 15 minutes, including Night Watch and its Wall view.
+3. If the app closes by itself: reopen it, go to Settings & Sound, scroll down and screenshot the two memory lines.
+4. If it runs warm, try Graphics > Battery saver and compare.

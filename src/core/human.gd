@@ -23,6 +23,8 @@ var mode := "idle"                      # idle, walk, present, zombie, zwalk, si
 var talking := 0.0
 var _t := 0.0
 var _blink := 2.0
+var _pose_due := 0.0
+var _shape_now := {}
 var _bones := {}
 var _body_mi: MeshInstance3D
 var _expr := {}
@@ -969,23 +971,29 @@ func _process(dt: float) -> void:
 	if not is_visible_in_tree():
 		return
 	talking = maxf(0.0, talking - dt * 0.35)
-	_pose(dt)
+	# Skinning is redone on the GPU after every change, so standing people update 30 times a second.
+	_pose_due += dt
+	if _pose_due >= (0.0 if mode == "walk" or mode == "zwalk" else 0.032):
+		_pose(_pose_due)
+		_pose_due = 0.0
 	_blink -= dt
 	if _body_mi:
-		if _expr.has("blink"):
-			_body_mi.set_blend_shape_value(_expr.blink, 1.0 if _blink < 0.11 else 0.1)
-		if _expr.has("talk"):
-			var v := maxf(0.0, sin(_t * 17.0) * 0.5 + sin(_t * 11.0) * 0.3) * 0.55 * minf(talking, 1.0)
-			if spec.condition == "zombie":
-				v = 0.35 + sin(_t * 2.0) * 0.2
-			_body_mi.set_blend_shape_value(_expr.talk, v)
+		_shape("blink", 1.0 if _blink < 0.11 else 0.1)
+		var v := maxf(0.0, sin(_t * 17.0) * 0.5 + sin(_t * 11.0) * 0.3) * 0.55 * minf(talking, 1.0)
+		if spec.condition == "zombie":
+			v = 0.35 + sin(_t * 2.0) * 0.2
+		_shape("talk", v)
 		var mood: String = spec.get("mood", "")
-		if _expr.has("worry"):
-			_body_mi.set_blend_shape_value(_expr.worry, 0.8 if mood == "nervous" else 0.0)
-		if _expr.has("frown"):
-			_body_mi.set_blend_shape_value(_expr.frown, 0.6 if mood == "ill" else 0.0)
+		_shape("worry", 0.8 if mood == "nervous" else 0.0)
+		_shape("frown", 0.6 if mood == "ill" else 0.0)
 	if _blink <= 0.0:
 		_blink = randf_range(1.8, 5.0) * (0.4 if spec.get("mood", "") == "nervous" else 1.0)
+
+## Sets a facial expression only when it visibly changes.
+func _shape(shape: String, value: float) -> void:
+	if _expr.has(shape) and absf(float(_shape_now.get(shape, -1.0)) - value) > 0.02:
+		_shape_now[shape] = value
+		_body_mi.set_blend_shape_value(_expr[shape], value)
 
 ## Position of the face, for camera framing and ID photos.
 func face_point() -> Vector3:

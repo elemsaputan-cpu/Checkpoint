@@ -243,16 +243,50 @@ func update_tests() -> void:
 
 	print("ranks")
 	sv.reset()
-	check(RK.index_of(0) == 0 and RK.title() == "Officer Cadet", "starts as cadet")
-	check(RK.index_of(299) == 0 and RK.index_of(300) == 1 and RK.index_of(10 ** 7) == RK.LADDER.size() - 1, "rank thresholds")
+	check(RK.index_of(0) == 0 and RK.title() == "Trainee", "starts as trainee")
+	check(RK.LADDER.size() == 30 and RK.index_of(199) == 0 and RK.index_of(200) == 1 and RK.index_of(10 ** 7) == RK.LADDER.size() - 1, "rank thresholds")
 	var before: int = sv.data.credits
-	sv.data.xp = 3500
+	sv.data.xp = 3800
 	var lines: Array = sv.check_ranks()
-	check(not lines.is_empty() and RK.title() == "Senior Officer I" and sv.data.credits > before, "promotion pays a bonus")
+	check(not lines.is_empty() and RK.title() == "Sergeant" and sv.data.credits > before, "promotion pays a bonus")
 	before = sv.data.credits
 	check(sv.check_ranks().is_empty() and sv.data.credits == before, "promotion paid only once")
 	for id in main.REGISTRY:
 		check(RK.GAME_TITLES[id].size() == RK.GAME_STEPS.size() and RK.game_title(id) != "", id + " titles")
+
+	for i in range(1, RK.LADDER.size()):
+		check(RK.LADDER[i][0] > RK.LADDER[i - 1][0], "ladder rises at " + RK.LADDER[i][1])
+		var b: Control = RK.badge(i, 56)
+		root.add_child(b)
+		await process_frame
+		b.queue_free()
+
+	print("performance and diagnostics")
+	check(root.msaa_3d == Viewport.MSAA_DISABLED and int(ProjectSettings.get_setting("rendering/anti_aliasing/quality/msaa_3d")) == 0, "3D MSAA stays off")
+	var phone := Vector2i(2772, 1280)
+	check(is_equal_approx(main.render_scale("balanced", phone), 900.0 / 1280.0), "balanced renders 900 lines")
+	check(main.render_scale("saver", phone) < main.render_scale("balanced", phone) and main.render_scale("sharp", phone) == 1.0, "presets differ")
+	check(main.render_scale("balanced", Vector2i(1280, 720)) == 1.0, "small screens are not upscaled")
+	main.perf._idle = 0.0
+	sv.data.settings.graphics = "balanced"
+	check(main.perf.target_fps() == 60, "60 fps while touching")
+	main.goto_menu()
+	await process_frame
+	main.perf._idle = 60.0
+	check(main.perf.target_fps() == 30, "30 fps when idle")
+	sv.data.settings.graphics = "saver"
+	main.perf._idle = 0.0
+	check(main.perf.target_fps() == 30, "saver stays at 30")
+	sv.data.settings.graphics = "balanced"
+	main.perf._write()
+	var log_now = JSON.parse_string(FileAccess.get_file_as_string("user://session.json"))
+	check(log_now is Dictionary and log_now.where == "Menu" and not log_now.clean, "session is recorded as running")
+	main.perf.notification(Node.NOTIFICATION_APPLICATION_PAUSED)
+	log_now = JSON.parse_string(FileAccess.get_file_as_string("user://session.json"))
+	check(log_now.clean, "going to the background is not a crash")
+	main.perf.notification(Node.NOTIFICATION_APPLICATION_RESUMED)
+	main.perf.previous = {"seconds": 200, "peak": 900, "clean": false, "where": "Border Patrol"}
+	check(main.perf.report().contains("CLOSED UNEXPECTEDLY (Border Patrol)"), "crash is reported")
 
 	print("shop supplies, desk and perks")
 	sv.reset()

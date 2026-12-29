@@ -14,17 +14,33 @@ const REGISTRY := {
 
 var screen: Node
 var toast_layer: CanvasLayer
+var perf: Node
+
+## 3D render height for each graphics setting (menus and text always stay at full sharpness).
+const RENDER_LINES := {"saver": 720, "balanced": 900, "sharp": 0}
 
 func _ready() -> void:
 	toast_layer = CanvasLayer.new()
 	toast_layer.layer = 20
 	add_child(toast_layer)
 	Save.achievement_unlocked.connect(_toast)
+	perf = load("res://src/core/perf.gd").new()
+	perf.main = self
+	add_child(perf)
+	get_window().size_changed.connect(apply_graphics)
 	apply_graphics()
 	goto_menu()
 
 func apply_graphics() -> void:
-	get_viewport().scaling_3d_scale = Save.data.settings.scale
+	# No 3D MSAA: on phones with Mali graphics it can leak memory every frame until the app is closed.
+	get_viewport().msaa_3d = Viewport.MSAA_DISABLED
+	get_viewport().scaling_3d_scale = render_scale(Save.data.settings.graphics, get_window().size)
+
+static func render_scale(preset: String, window: Vector2i) -> float:
+	var lines: int = RENDER_LINES.get(preset, 900)
+	if lines == 0:
+		return 1.0
+	return clampf(float(lines) / maxf(1.0, mini(window.x, window.y)), 0.5, 1.0)
 
 func _swap(node: Node) -> void:
 	get_tree().paused = false

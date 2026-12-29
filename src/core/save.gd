@@ -34,7 +34,7 @@ const ACHIEVEMENTS := {
 	"rich": ["Well Paid", "Hold 1000 credits."],
 	"shop": ["Equipped", "Buy an equipment upgrade."],
 	"daily": ["Dependable", "Complete a daily challenge."],
-	"senior": ["Senior Officer", "Reach the rank of Senior Officer I."],
+	"senior": ["Sergeant's Stripes", "Reach the rank of Sergeant."],
 	"collector": ["Collector", "Own 10 items from the shop."],
 	"traveller": ["World Tour", "Unlock a location outside the Philippines."],
 }
@@ -81,8 +81,8 @@ func _defaults() -> Dictionary:
 		"achievements": {}, "upgrades": {}, "games": games, "daily": {"date": "", "progress": [0, 0, 0], "claimed": [false, false, false]},
 		"history": [], "streak": 0, "best_streak": 0, "perfect": 0, "daily_wins": 0, "daily_won": "", "expert_pass": false, "hard_pass": false,
 		"cosmetics": {}, "equipped": {"uniform": "", "team": "", "sky": ""}, "dev": "",
-		"items": {"hint": 0, "pardon": 0}, "places": {}, "where": {}, "desk": {}, "rank_paid": 0, "game_rank_paid": {},
-		"settings": {"music": 0.6, "sfx": 0.9, "master": 0.9, "mute": false, "shadows": true, "scale": 1.0, "difficulty": "normal"}}
+		"items": {"hint": 0, "pardon": 0}, "places": {}, "where": {}, "desk": {}, "rank_paid": 0, "ladder": 2, "game_rank_paid": {},
+		"settings": {"music": 0.6, "sfx": 0.9, "master": 0.9, "mute": false, "shadows": true, "graphics": "balanced", "difficulty": "normal"}}
 
 func _merge(base: Dictionary, from: Dictionary) -> void:
 	for k in from:
@@ -103,8 +103,8 @@ func load_data() -> void:
 			_merge(data, parsed)
 			break
 	_refresh_daily()
-	# saves from before ranks existed start at their current rank, without back pay
-	if not loaded.has("rank_paid"):
+	# saves from before ranks existed, or from the shorter ladder, start at their current rank, without back pay
+	if not loaded.has("rank_paid") or not loaded.has("ladder"):
 		data.rank_paid = Ranks.index_of(data.xp)
 	for g in GAMES:
 		if not data.game_rank_paid.has(g):
@@ -236,7 +236,7 @@ func check_ranks() -> Array:
 			data.game_rank_paid[g] = int(data.game_rank_paid.get(g, 0)) + 1
 			data.credits += 100
 			lines.append("New title: %s  +100 credits" % Ranks.GAME_TITLES[g][int(data.game_rank_paid[g])])
-	if now >= 4:
+	if now >= 6:
 		unlock("senior")
 	return lines
 
