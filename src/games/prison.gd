@@ -67,8 +67,7 @@ func build_world() -> void:
 	Scenery.fence(world, Vector3(7.8, 0, -5.0), 7.0)
 	Scenery.tower(world, Vector3(-7.0, 0, -7.5), r)
 	Scenery.tower(world, Vector3(7.6, 0, -7.5))
-	Scenery.building(world, Vector3(-13.0, 0, -15.0), Vector3(9, 7, 3), "brick", false, 21, true)
-	Scenery.building(world, Vector3(12.0, 0, -16.0), Vector3(10, 8, 3), "concrete", false, 22, true)
+	Places.backdrop(world, place, -12.0)
 	# barred security gate, metal detector, cameras, waiting area
 	for x in [-3.9, 3.9]:
 		Scenery.box(world, Vector3(0.5, 3.4, 0.5), Vector3(x, 1.7, -3.6), con)
@@ -76,7 +75,7 @@ func build_world() -> void:
 	Scenery.bars(world, Vector3(-2.65, 0, -3.6), 2.0)
 	Scenery.bars(world, Vector3(2.65, 0, -3.6), 2.0)
 	Scenery.box(world, Vector3(8.3, 0.45, 0.45), Vector3(0, 3.45, -3.6), dark)
-	Scenery.text(world, "BLACKSTONE CORRECTIONAL FACILITY — ALL VISITORS ARE SEARCHED", Vector3(0, 3.45, -3.36), 0.17, Color(0.95, 0.9, 0.75))
+	Scenery.text(world, Places.sign_text("prison", place) + "  —  ALL VISITORS ARE SEARCHED", Vector3(0, 3.45, -3.36), 0.17, Color(0.95, 0.9, 0.75))
 	lamp = Scenery.detector(world, Vector3(1.85, 0, -1.7))
 	for i in 3:
 		Scenery.chair(world, Vector3(-3.6 + i * 0.6, 0, -2.6), 0.5)
@@ -212,11 +211,13 @@ func use_tool(t: String) -> void:
 			var v := open_panel("Papers" + ("  (UV light)" if uv_on else ""))
 			v.add_child(Documents.card({"title": "PHOTO IDENTITY CARD", "authority": "Ministry of Interior", "color": Color(0.13, 0.25, 0.45), "genuine": true, "photo": photo_vp.get_texture(),
 				"fields": [["Name", case.name], ["Expires", date(case.expiry)]]}, uv_on))
-			v.add_child(Documents.card({"title": "VISITOR PASS", "authority": "Blackstone Visits Office", "color": Color(0.45, 0.24, 0.1), "genuine": case.genuine,
+			v.add_child(Documents.card({"title": "VISITOR PASS", "authority": "%s Visits Office" % Places.info(place).post.capitalize(), "color": Color(0.45, 0.24, 0.1), "genuine": case.genuine,
 				"fields": [["Visitor", case.name], ["Category", case.category], ["Prisoner", case.prisoner], ["Number", case.pno], ["Block", case.block], ["Date", date(case.pass_date)], ["Time", "%02d:00" % case.hour]]}, uv_on))
 			if case.category == "Legal" and day >= 3:
 				v.add_child(Documents.card({"title": "BAR LICENCE", "authority": "Meridia Bar Council", "color": Color(0.25, 0.12, 0.3), "genuine": true,
 					"fields": [["Counsel", case.name], ["Valid until", date(case.bar_expiry)]]}, uv_on))
+			if uv_on and Save.has("loupe"):
+				_loupe(case.genuine, "visitor pass")
 		"face":
 			close_panel()
 			look_at_part("face")

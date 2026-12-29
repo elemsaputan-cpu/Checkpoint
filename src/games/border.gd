@@ -61,7 +61,7 @@ func build_world() -> void:
 	for x in [-5.0, 5.6]:
 		Scenery.box(world, Vector3(0.3, 4.6, 0.3), Vector3(x, 2.3, -4.0), steel)
 	Scenery.box(world, Vector3(11.6, 0.55, 2.6), Vector3(0.3, 4.75, -3.6), Mats.pbr("metal", Color(0.12, 0.2, 0.34), 0.7, 0.5, 0.4))
-	Scenery.text(world, "REPUBLIC OF MERIDIA  •  BORDER POST NORTH  •  LANE 2  •  SWITCH OFF ENGINE", Vector3(0.3, 4.75, -2.28), 0.2)
+	Scenery.text(world, Places.sign_text("border", place) + "  •  LANE 2  •  SWITCH OFF ENGINE", Vector3(0.3, 4.75, -2.28), 0.2)
 	for x in [-2.5, 3.0]:
 		Scenery.box(world, Vector3(1.4, 0.06, 0.3), Vector3(x, 4.45, -3.0), Mats.flat(Color(1, 0.96, 0.85), 0.3, 0.0, 2.0))
 		Scenery.omni(world, Vector3(x, 4.0, -1.8), Color(1.0, 0.94, 0.82), 0.7 if day % 4 == 0 else 0.3, 7.0)
@@ -76,9 +76,7 @@ func build_world() -> void:
 		Scenery.box(world, Vector3(0.45, 0.1, 0.07), Vector3(5.6, 1.1, 0.55 - i * 0.45), Mats.flat(Color(0.75, 0.08, 0.05) if i % 2 == 0 else Color.WHITE, 0.5))
 	Scenery.barrier_line(world, Vector3(-9.0, 0, -4.9), 10)
 	Scenery.fence(world, Vector3(0, 0, -7.0), 24.0)
-	Scenery.building(world, Vector3(-9.0, 0, -11.0), Vector3(7, 4, 3), "plaster", false, 3, true)
-	Scenery.building(world, Vector3(9.5, 0, -13.0), Vector3(6, 5.5, 3), "brick", false, 9, true)
-	Scenery.city(world, -24.0, 7, 77)
+	Places.backdrop(world, place, -9.5)
 	for x in [-8.0, 8.0]:
 		Scenery.lamp(world, Vector3(x, 0, -4.4), day % 4 in [0, 2])
 	if day % 4 == 3:
@@ -135,6 +133,9 @@ func tools() -> Array:
 	if day >= 4: t.append(["uv", "UV"])
 	t.append(["secondary", "Secondary (%d)" % state.get("secondary", 0)])
 	return t
+
+func truth() -> String:
+	return "refuse" if not case.violations.is_empty() else "clear"
 
 func decisions() -> Array:
 	return [["refuse", "REFUSE", UI.BAD], ["clear", "CLEAR", UI.GOOD]]

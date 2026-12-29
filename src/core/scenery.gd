@@ -102,6 +102,8 @@ static func environment(world: Node3D, mood: String) -> WorldEnvironment:
 		"dusk": [Color(0.12, 0.14, 0.28), Color(0.82, 0.46, 0.28), Color(0.55, 0.5, 0.64), 0.65, Color(1.0, 0.68, 0.45), 1.1, -0.45, 0.012],
 		"overcast": [Color(0.3, 0.33, 0.36), Color(0.48, 0.48, 0.45), Color(0.6, 0.62, 0.62), 0.75, Color(0.82, 0.85, 0.86), 0.7, -0.9, 0.028],
 		"night": [Color(0.015, 0.025, 0.06), Color(0.09, 0.11, 0.18), Color(0.3, 0.36, 0.55), 0.6, Color(0.55, 0.65, 0.95), 0.55, -0.7, 0.02],
+		"sunrise": [Color(0.3, 0.38, 0.62), Color(0.96, 0.68, 0.62), Color(0.68, 0.6, 0.7), 0.7, Color(1.0, 0.8, 0.68), 1.05, -0.35, 0.01],
+		"rain": [Color(0.2, 0.23, 0.28), Color(0.38, 0.4, 0.42), Color(0.55, 0.6, 0.66), 0.72, Color(0.75, 0.8, 0.88), 0.55, -0.9, 0.026],
 		"indoor": [Color(0.2, 0.22, 0.25), Color(0.4, 0.42, 0.45), Color(0.7, 0.73, 0.8), 0.42, Color(1.0, 0.95, 0.87), 0.6, -0.95, 0.0],
 	}
 	var m: Array = moods[mood]
@@ -131,6 +133,8 @@ static func environment(world: Node3D, mood: String) -> WorldEnvironment:
 		e.fog_sky_affect = 0.2
 	we.environment = e
 	world.add_child(we)
+	if mood == "rain":
+		rain(world, 450)
 	var sun := DirectionalLight3D.new()
 	sun.light_color = m[4]
 	sun.light_energy = m[5]
@@ -432,6 +436,7 @@ static func desk(world: Node3D, at: Vector3, width := 2.6) -> Node3D:
 		sphere(n, 0.022, p + Vector3(0, 0.115, 0), wood)
 	cyl(n, 0.005, 0.15, Vector3(-0.35, 0.926, 0.26), Mats.flat(Color(0.05, 0.08, 0.3), 0.2, 0.5), Vector3(0, 0.6, PI / 2))
 	blob(n, Vector3.ZERO, Vector2(width + 0.4, 1.3), 0.45)
+	Places.decorate(n, width)
 	return n
 
 static func chair(world: Node3D, at: Vector3, yaw := 0.0) -> void:

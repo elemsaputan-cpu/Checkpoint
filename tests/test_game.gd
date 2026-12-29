@@ -194,7 +194,7 @@ func scroll_test() -> void:
 		var sc: ScrollContainer = g.panel_body.get_parent()
 		var passing: bool = sc.find_children("*", "PanelContainer", true, false).all(func(c): return c.mouse_filter != Control.MOUSE_FILTER_STOP)
 		check(sc.has_method("_open") and passing, id + " document cards pass swipes to the scroller")
-	for p in ["games", "profile", "shop", "achievements", "help", "settings", "challenges"]:
+	for p in ["games", "profile", "shop", "ranks", "achievements", "help", "settings", "challenges"]:
 		main.goto_menu(p)
 		await process_frame
 		await process_frame
@@ -209,6 +209,117 @@ func dev_tests() -> void:
 	sv.data.dev = "forged-token"
 	check(not sv.unlimited(), "editing the save cannot enable it")
 	sv.data.dev = ""
+
+func update_tests() -> void:
+	# loaded at run time: these scripts use the Save autoload, which is not ready when this file compiles
+	var PL: GDScript = load("res://src/core/places.gd")
+	var RK: GDScript = load("res://src/core/ranks.gd")
+	print("places")
+	sv.reset()
+	for id in main.REGISTRY:
+		check(PL.LIST.has(sv.place(id)), id + " has a default place")
+	check(PL.LIST.size() == 11, "eleven places")
+	for pid in PL.LIST:
+		var holder := Node3D.new()
+		root.add_child(holder)
+		PL.backdrop(holder, pid, -10.0)
+		check(holder.get_child_count() > 0, pid + " builds scenery")
+		holder.queue_free()
+	await process_frame
+	sv.data.credits = 100
+	check(not sv.buy_place("japan") and not sv.owns_place("japan"), "cannot buy a place without credits")
+	sv.set_place("checkpoint", "japan")
+	check(sv.place("checkpoint") != "japan", "locked place cannot be chosen")
+	sv.data.credits = 5000
+	check(sv.buy_place("japan") and sv.owns_place("japan") and sv.data.credits == 4200, "place bought once")
+	check(not sv.buy_place("japan"), "place cannot be bought twice")
+	for id in main.REGISTRY:
+		for pid in ["japan", "mayon", "island"]:
+			sv.set_place(id, pid)
+			var g: Node = await start(id, 4)
+			await until(func(): return g.phase == "inspect" or id == "night")
+			check(g.place == pid, "%s opens in %s" % [id, pid])
+			sv.data.games[id].resume = {}
+
+	print("ranks")
+	sv.reset()
+	check(RK.index_of(0) == 0 and RK.title() == "Officer Cadet", "starts as cadet")
+	check(RK.index_of(299) == 0 and RK.index_of(300) == 1 and RK.index_of(10 ** 7) == RK.LADDER.size() - 1, "rank thresholds")
+	var before: int = sv.data.credits
+	sv.data.xp = 3500
+	var lines: Array = sv.check_ranks()
+	check(not lines.is_empty() and RK.title() == "Senior Officer I" and sv.data.credits > before, "promotion pays a bonus")
+	before = sv.data.credits
+	check(sv.check_ranks().is_empty() and sv.data.credits == before, "promotion paid only once")
+	for id in main.REGISTRY:
+		check(RK.GAME_TITLES[id].size() == RK.GAME_STEPS.size() and RK.game_title(id) != "", id + " titles")
+
+	print("shop supplies, desk and perks")
+	sv.reset()
+	sv.data.credits = 20000
+	check(sv.buy_supply("hint5") and sv.item_count("hint") == 5, "hint pack")
+	check(sv.buy_supply("pardon") and sv.item_count("pardon") == 1, "commendation slip")
+	for id in sv.UPGRADES:
+		check(sv.buy(id), "buy " + id)
+	for id in PL.DESK_ITEMS:
+		check(sv.desk_item(id), "buy desk " + id)
+	sv.desk_item("flag")
+	check(sv.data.desk.has("flag") and not sv.data.desk.flag, "desk item can be hidden")
+	sv.desk_item("flag")
+	sv.data.credits = 50000
+	for id in Modes.COSMETICS:
+		check(sv.cosmetic(id), "cosmetic " + id)
+		var g: Node = await start("checkpoint", 2)
+		check(g.phase != "", "scene builds with " + id)
+		sv.data.games.checkpoint.resume = {}
+	sv.data.equipped = {"uniform": "", "team": "", "sky": ""}
+	sv.data.upgrades = {}
+	for id in main.REGISTRY:
+		var g: Node = await start(id, 3)
+		await until(func(): return g.phase == "inspect" and (id != "night" or not g.actors.is_empty()))
+		var had: int = sv.item_count("hint")
+		if had == 0:
+			sv.buy_supply("hint5")
+			had = sv.item_count("hint")
+		if id == "night":
+			g._switch(g.events[g.actors.keys()[0]].cam)
+		g.call_hq()
+		check(sv.item_count("hint") == had - 1, id + " Call HQ uses one call")
+		g.call_hq()
+		check(sv.item_count("hint") == had - 1, id + " second call on same case is free")
+		sv.data.games[id].resume = {}
+		if id != "night":
+			sv.data.items.pardon = 1
+			g.mistakes = g.fatal_mistakes() - 1
+			await play_one(id, g, false)
+			check(sv.item_count("pardon") == 0 and g.mistakes == g.fatal_mistakes() - 1, "%s slip cancels the fatal mistake (%d/%d)" % [id, g.mistakes, g.fatal_mistakes()])
+			sv.data.games[id].resume = {}
+	sv.data.items = {"hint": 3, "pardon": 1}
+	var c: Node = await start_mode("checkpoint", "challenge")
+	await until(func(): return c.phase == "inspect")
+	c.call_hq()
+	check(sv.item_count("hint") == 3, "no HQ calls in challenges")
+	c.mistakes = c.fatal_mistakes() - 1
+	await play_one("checkpoint", c, false)
+	check(sv.item_count("pardon") == 1, "no slips in challenges")
+	sv.data.games.checkpoint.resume = {}
+
+	print("new menus")
+	for p in ["ranks", "shop", "games", "home"]:
+		main.goto_menu(p)
+		await process_frame
+		check(main.screen.page == p, "page " + p)
+	main.screen.show_page("shop")
+	for t in ["Equipment", "Supplies", "Places", "Desk", "Outfits & Skies"]:
+		main.screen.shop_tab = t
+		main.screen.show_page("shop")
+		await process_frame
+		check(main.screen.content.find_children("*", "ScrollContainer", true, false).size() == 1, "shop tab " + t)
+	main.screen.show_page("games")
+	main.screen._pick_place("border")
+	check(main.screen.modal != null, "place picker opens")
+	main.screen.go_back()
+	check(main.screen.modal == null, "place picker closes")
 
 func _run() -> void:
 	sv = root.get_node("Save")
@@ -312,6 +423,10 @@ func _run() -> void:
 	await mode_tests()
 	await scroll_test()
 	dev_tests()
+
+	var keep: String = JSON.stringify(sv.data)
+	await update_tests()
+	sv.data = JSON.parse_string(keep)
 
 	print("progression, shop, settings, persistence")
 	check(sv.data.xp > 0 and sv.level() > 1, "xp and level")

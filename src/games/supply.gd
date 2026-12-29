@@ -52,10 +52,10 @@ func build_world() -> void:
 	Scenery.box(world, Vector3(5.0, 5.0, 0.2), Vector3(-5.4, 2.5, -4.4), wall)
 	Scenery.box(world, Vector3(1.6, 5.0, 0.2), Vector3(5.4, 2.5, -4.4), wall)
 	Scenery.box(world, Vector3(7.8, 1.3, 0.2), Vector3(0.8, 4.35, -4.4), wall)
-	Scenery.text(world, "HAVEN DEPOT  •  LOADING BAY 1  •  INSPECT BEFORE STORING", Vector3(0.8, 4.3, -4.28), 0.24, Color(0.95, 0.9, 0.6))
+	Scenery.text(world, Places.sign_text("supply", place) + "  •  BAY 1", Vector3(0.8, 4.3, -4.28), 0.24, Color(0.95, 0.9, 0.6))
 	for x in [-3.1, 4.6]:
 		Scenery.box(world, Vector3(0.22, 3.8, 0.3), Vector3(x, 1.9, -4.35), Mats.flat(Color(0.85, 0.65, 0.05), 0.6))
-	Scenery.city(world, -22.0, 6, 55)
+	Places.backdrop(world, place, -13.0)
 	# racking full of stock
 	for bay in 3:
 		var base := Vector3(-7.0 + bay * 1.5, 0, -3.5)
@@ -98,6 +98,9 @@ func shift_start() -> void:
 	# every shift opens with enough in store to last it, even if nothing new is accepted
 	for k in NEED:
 		s[k] = maxi(int(s[k]), NEED[k] * (case_count(day) if mode != "endless" else 8) + 4)
+	if perks() and Save.has("coldroom"):
+		for k in NEED:
+			s[k] = int(s[k]) + 10
 	state.tests = supply_of(3 + (2 if Save.has("lab") else 0))
 
 func status_text() -> String:
@@ -259,6 +262,8 @@ func use_tool(t: String) -> void:
 			Audio.play("paper")
 			open_panel("Delivery manifest" + ("  (UV)" if uv_on else "")).add_child(Documents.card({"title": "DELIVERY MANIFEST", "authority": SUPPLIERS[case.supplier], "color": Color(0.2, 0.32, 0.24), "genuine": case.genuine,
 				"fields": [["Goods", case.product], ["Category", case.kind], ["Quantity", "%d units" % case.qty], ["Driver", case.name], ["Date", date(today())]]}, uv_on))
+			if uv_on and Save.has("loupe"):
+				_loupe(case.genuine, "manifest")
 		"count":
 			close_panel()
 			look_at_part("custom", Vector3(0.4, 0.9, 0.2), 3.0)

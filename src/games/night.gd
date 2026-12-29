@@ -107,7 +107,12 @@ func build_world() -> void:
 						Scenery.cyl(world, 0.09, 3.0, o + Vector3(x - 2.0, 1.5, z), Mats.pbr("metal", Color(0.5, 0.5, 0.52), 1.0, 0.4, 0.7))
 				Scenery.cyl(world, 1.9, 2.0, o + Vector3(-2.0, 4.0, -6.6), Mats.pbr("metal", Color(0.45, 0.55, 0.65), 0.6, 0.45, 0.6))
 				Scenery.fence(world, o + Vector3(0, 0, -9.0), 18.0)
-				Scenery.city(world, o.z - 17.0, 4, 90)
+				pass
+		# the surroundings of the chosen place, behind what each camera watches
+		if i != 2 and i != 3:
+			Places.backdrop(world, place, -12.5, o, true)
+		else:
+			Places.backdrop(world, place, -14.0, o, true)
 		Scenery.security_camera(world, o + Vector3(-4.6, 3.6, -2.4), 0.6)
 	flash = SpotLight3D.new()
 	flash.spot_range = 18.0
@@ -204,6 +209,7 @@ func _bar() -> void:
 		tool_row.add_child(b)
 	for t in tools():
 		tool_row.add_child(UI.button(t[1], use_tool.bind(t[0]), UI.NEUTRAL, Vector2(96, 56), 19))
+	_hq_button(Vector2(96, 56), 19)
 	for d in decisions():
 		decision_row.add_child(UI.button(d[1], decide.bind(d[0]), d[2], Vector2(170, 68), 24))
 
@@ -383,6 +389,13 @@ func _active_on(cam_i: int) -> int:
 			return e.i
 	return -1
 
+func advice() -> String:
+	return truth() if _active_on(feed) >= 0 and not power_out and not wall_view else ""
+
+## Calls are charged once per incident on screen.
+func _advice_key() -> int:
+	return _active_on(feed)
+
 func truth() -> String:
 	var i := _active_on(feed)
 	return "intruder" if i >= 0 and events[i].kind in INTRUDERS else "clear"
@@ -399,7 +412,7 @@ func decide(decision: String) -> void:
 			say("Nothing on this camera to clear.")
 			return
 		_score(false, -60, "False alarm: nothing was there.", false)
-		guard_busy = 8.0
+		guard_busy = 8.0 * _guard_speed()
 		return
 	var e: Dictionary = events[i]
 	var bad: bool = e.kind in INTRUDERS
@@ -407,11 +420,14 @@ func decide(decision: String) -> void:
 	var what: String = {"climber": "Someone was climbing the fence.", "prowler": "A masked prowler.", "loiter": "A masked stranger at a door.", "impostor": "An impostor: wrong armband.",
 		"patrol": "Our own patrol guard.", "resident": "A resident heading home.", "dog": "A stray dog.", "tarp": "A loose tarp in the wind."}[e.kind]
 	if decision == "intruder":
-		guard_busy = 7.0
+		guard_busy = 7.0 * _guard_speed()
 		_guard_response(e.cam)
 	var age: float = state.clock - e.start
 	_resolve(i)
 	_score(good, 100 + int(clampf(50.0 - age * 3.0, 0, 50)) if good else -80, what if good else "Wrong call. " + what, good and bad)
+
+func _guard_speed() -> float:
+	return 0.5 if Save.has("guardradio") else 1.0
 
 func _guard_response(cam_i: int) -> void:
 	var r := RandomNumberGenerator.new()
@@ -447,6 +463,8 @@ func _score(good: bool, points: int, text: String, stopped: bool) -> void:
 		mistakes += 1
 		if Save.has("union") and mistakes == 1:
 			points = 0
+		if spare_mistake():
+			text += "  A commendation slip cancelled the mistake."
 	score += points
 	Save.record_decision("night", good, points, stopped, R.reward)
 	if index < total:

@@ -46,13 +46,13 @@ func build_world() -> void:
 	Scenery.environment(world, mood("night" if night else "overcast"))
 	Scenery.ground(world, "ground", Vector2(70, 70), 0.3)
 	var g := Scenery.gate(world, Vector3(2.4, 0, -6.0), 4.4)
-	Scenery.text(g, "HAVEN SETTLEMENT\nSTOP — SCREENING REQUIRED", Vector3(0, 3.45, 0.24), 0.2, Color(0.95, 0.85, 0.6))
+	Scenery.text(g, "%s SAFE ZONE\nSTOP — SCREENING REQUIRED" % Places.info(place).post, Vector3(0, 3.45, 0.24), 0.2, Color(0.95, 0.85, 0.6))
 	Scenery.fence(world, Vector3(-6.4, 0, -6.0), 9.0)
 	var r := RandomNumberGenerator.new()
 	r.seed = day * 7
 	Scenery.tower(world, Vector3(-3.3, 0, -7.6), r)
 	Scenery.tower(world, Vector3(8.2, 0, -7.0))
-	Scenery.city(world, -19.0, 8, 40, true)
+	Places.backdrop(world, place, -11.5, Vector3.ZERO, false, true)
 	for x in [-4.6, 4.0]:
 		Scenery.barrier(world, Vector3(x, 0, -2.2), 2.4, -0.25 if x < 0 else 0.3)
 	Scenery.barrier(world, Vector3(-3.2, 0, -4.3), 2.0, 0.1, false)
@@ -331,6 +331,15 @@ func judge(decision: String) -> Dictionary:
 	_clamp(s)
 	r.note = note
 	return r
+
+func truth() -> String:
+	var t: String = {"healthy": "allow", "odd": "allow", "bitten": "deny", "hidden": "quarantine", "early": "quarantine", "contaminated": "quarantine", "forged": "deny"}[case.kind]
+	if t == "quarantine" and _settlement().quarantine.size() >= beds():
+		return "allow" if case.kind == "contaminated" else "deny"
+	return t
+
+func fatal_mistakes() -> int:
+	return lives() + 2
 
 func failure() -> String:
 	var s := _settlement()

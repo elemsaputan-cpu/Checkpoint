@@ -34,6 +34,9 @@ const ACHIEVEMENTS := {
 	"rich": ["Well Paid", "Hold 1000 credits."],
 	"shop": ["Equipped", "Buy an equipment upgrade."],
 	"daily": ["Dependable", "Complete a daily challenge."],
+	"senior": ["Senior Officer", "Reach the rank of Senior Officer I."],
+	"collector": ["Collector", "Own 10 items from the shop."],
+	"traveller": ["World Tour", "Unlock a location outside the Philippines."],
 }
 
 const UPGRADES := {
@@ -46,6 +49,23 @@ const UPGRADES := {
 	"bus": ["Larger Buses", 450, "Evacuation: +2 seats on every vehicle."],
 	"battery": ["Backup Battery", 400, "Night Watch: power drains more slowly."],
 	"union": ["Union Representative", 600, "The first mistake of each shift carries no score penalty."],
+	"coffee": ["Coffee Thermos", 350, "The speed bonus lasts 15 seconds longer in every assignment."],
+	"loupe": ["Jeweller's Loupe", 350, "Prison and Supply: the UV lamp states plainly whether the seal is genuine."],
+	"stopwatch": ["Extra Time Permit", 450, "+20 seconds per case on timed difficulties (Career and Endless)."],
+	"coldroom": ["Cold Storage Room", 500, "Supply: every shift opens with +10 food, medicine and parts."],
+	"guardradio": ["Guard Handheld Radio", 500, "Night Watch: the patrol guard is free again twice as fast."],
+	"spare_bus": ["Reserve Bus", 700, "Evacuation: one extra vehicle each Career or Endless run."],
+	"manual": ["Training Manual", 900, "+15% experience, so you are promoted sooner."],
+	"allowance": ["Hazard Pay", 1200, "+15% credits from every shift."],
+	"trust": ["Commander's Trust", 1500, "One extra mistake allowed (Career and Endless)."],
+}
+
+## Used up one at a time. id: [name, price, quantity received, description]
+const SUPPLIES := {
+	"hint": ["Call HQ", 120, 1, "HQ tells you the right decision for one case."],
+	"hint5": ["Call HQ — 5 pack", 500, 5, "Five calls to HQ at a better price."],
+	"pardon": ["Commendation Slip", 400, 1, "Automatically cancels the mistake that would end your shift."],
+	"pardon3": ["Commendation Slips — 3 pack", 1000, 3, "Three slips at a better price."],
 }
 
 var data := {}
@@ -61,25 +81,34 @@ func _defaults() -> Dictionary:
 		"achievements": {}, "upgrades": {}, "games": games, "daily": {"date": "", "progress": [0, 0, 0], "claimed": [false, false, false]},
 		"history": [], "streak": 0, "best_streak": 0, "perfect": 0, "daily_wins": 0, "daily_won": "", "expert_pass": false, "hard_pass": false,
 		"cosmetics": {}, "equipped": {"uniform": "", "team": "", "sky": ""}, "dev": "",
+		"items": {"hint": 0, "pardon": 0}, "places": {}, "where": {}, "desk": {}, "rank_paid": 0, "game_rank_paid": {},
 		"settings": {"music": 0.6, "sfx": 0.9, "master": 0.9, "mute": false, "shadows": true, "scale": 1.0, "difficulty": "normal"}}
 
 func _merge(base: Dictionary, from: Dictionary) -> void:
 	for k in from:
-		if base.has(k) and base[k] is Dictionary and from[k] is Dictionary and not k in ["achievements", "upgrades", "resume", "cosmetics"]:
+		if base.has(k) and base[k] is Dictionary and from[k] is Dictionary and not k in ["achievements", "upgrades", "resume", "cosmetics", "places", "where", "desk", "game_rank_paid"]:
 			_merge(base[k], from[k])
 		elif not base.has(k) or typeof(base[k]) == typeof(from[k]) or (base[k] is int and from[k] is float):
 			base[k] = int(from[k]) if base.get(k) is int else from[k]
 
 func load_data() -> void:
 	data = _defaults()
+	var loaded := {}
 	for p in [PATH, PATH + ".bak"]:
 		if not FileAccess.file_exists(p):
 			continue
 		var parsed = JSON.parse_string(FileAccess.get_file_as_string(p))
 		if parsed is Dictionary:
+			loaded = parsed
 			_merge(data, parsed)
 			break
 	_refresh_daily()
+	# saves from before ranks existed start at their current rank, without back pay
+	if not loaded.has("rank_paid"):
+		data.rank_paid = Ranks.index_of(data.xp)
+	for g in GAMES:
+		if not data.game_rank_paid.has(g):
+			data.game_rank_paid[g] = Ranks.game_index(data.games[g].xp)
 
 func save() -> void:
 	var f := FileAccess.open(PATH + ".tmp", FileAccess.WRITE)
@@ -97,6 +126,8 @@ func reset() -> void:
 	data = _defaults()
 	data.settings = settings
 	data.dev = dev
+	for g in GAMES:
+		data.game_rank_paid[g] = 0
 	_refresh_daily()
 	save()
 
@@ -118,8 +149,96 @@ func buy(id: String) -> bool:
 		return false
 	data.upgrades[id] = true
 	unlock("shop")
+	_check_collector()
 	save()
 	return true
+
+func item_count(id: String) -> int:
+	return int(data["items"].get(id, 0))
+
+func has_item(id: String) -> bool:
+	return unlimited() or item_count(id) > 0
+
+func buy_supply(id: String) -> bool:
+	var s: Array = SUPPLIES[id]
+	if not _pay(s[1]):
+		return false
+	var key: String = id.rstrip("0123456789")
+	data["items"][key] = item_count(key) + int(s[2])
+	unlock("shop")
+	save()
+	return true
+
+func use_item(id: String) -> bool:
+	if unlimited():
+		return true
+	if item_count(id) <= 0:
+		return false
+	data["items"][id] = item_count(id) - 1
+	save()
+	return true
+
+# ---- places and desk decorations
+
+func owns_place(id: String) -> bool:
+	return int(Places.LIST[id].price) == 0 or data.places.has(id)
+
+func place(game: String) -> String:
+	var id: String = data.where.get(game, Places.DEFAULT[game])
+	return id if Places.LIST.has(id) and owns_place(id) else Places.DEFAULT[game]
+
+func set_place(game: String, id: String) -> void:
+	if Places.LIST.has(id) and owns_place(id):
+		data.where[game] = id
+		save()
+
+func buy_place(id: String) -> bool:
+	if owns_place(id) or not _pay(Places.LIST[id].price):
+		return false
+	data.places[id] = true
+	unlock("shop")
+	unlock("traveller")
+	_check_collector()
+	save()
+	return true
+
+## Buys a desk decoration, or shows/hides it if already owned.
+func desk_item(id: String) -> bool:
+	if data.desk.has(id):
+		data.desk[id] = not data.desk[id]
+	else:
+		if not _pay(Places.DESK_ITEMS[id][1]):
+			return false
+		data.desk[id] = true
+		unlock("shop")
+		_check_collector()
+	save()
+	return true
+
+func _check_collector() -> void:
+	if data.upgrades.size() + data.cosmetics.size() + data.places.size() + data.desk.size() >= 10:
+		unlock("collector")
+
+# ---- ranks
+
+## Pays a one-off bonus for every new rank. Returns the lines to show.
+func check_ranks() -> Array:
+	var lines := []
+	var now := Ranks.index_of(data.xp)
+	while data.rank_paid < now:
+		data.rank_paid += 1
+		var bonus: int = 100 + 25 * data.rank_paid
+		data.credits += bonus
+		lines.append("PROMOTED to %s!  +%d credits" % [Ranks.LADDER[data.rank_paid][1], bonus])
+	for g in GAMES:
+		var at := Ranks.game_index(data.games[g].xp)
+		while int(data.game_rank_paid.get(g, 0)) < at:
+			data.game_rank_paid[g] = int(data.game_rank_paid.get(g, 0)) + 1
+			data.credits += 100
+			lines.append("New title: %s  +100 credits" % Ranks.GAME_TITLES[g][int(data.game_rank_paid[g])])
+	if now >= 4:
+		unlock("senior")
+	return lines
 
 ## Buys a cosmetic, or toggles it on/off if already owned.
 func cosmetic(id: String) -> bool:
@@ -129,6 +248,7 @@ func cosmetic(id: String) -> bool:
 			return false
 		data.cosmetics[id] = true
 		data.equipped[c.slot] = c.value
+		_check_collector()
 	else:
 		data.equipped[c.slot] = "" if data.equipped[c.slot] == c.value else c.value
 	save()
@@ -240,6 +360,13 @@ func _daily_add(i: int, amount: int) -> void:
 
 # ---- recording play
 
+func _xp_boost() -> float:
+	return 1.15 if has("manual") else 1.0
+
+func _pay_boost() -> float:
+	return 1.15 if has("allowance") else 1.0
+
+
 func record_decision(game: String, correct: bool, points: int, stopped: bool, reward := 1.0) -> void:
 	var g: Dictionary = data.games[game]
 	g.total += 1
@@ -247,9 +374,9 @@ func record_decision(game: String, correct: bool, points: int, stopped: bool, re
 	if correct:
 		g.correct += 1
 		data.correct += 1
-		data.xp += roundi(20 * reward)
-		g.xp += roundi(20 * reward)
-		data.credits += roundi(10 * reward)
+		data.xp += roundi(20 * reward * _xp_boost())
+		g.xp += roundi(20 * reward * _xp_boost())
+		data.credits += roundi(10 * reward * _pay_boost())
 		data.streak += 1
 		data.best_streak = maxi(data.best_streak, data.streak)
 		_daily_add(0, 1)
@@ -274,8 +401,8 @@ func record_run(game: String, r: Dictionary) -> Array:
 	data.played += 1
 	g.resume = {}
 	var score: int = r.score
-	var xp := roundi(maxi(0, score / 10) * mult)
-	var credits := roundi(maxi(0, score / 20) * mult)
+	var xp := roundi(maxi(0, score / 10) * mult * _xp_boost())
+	var credits := roundi(maxi(0, score / 20) * mult * _pay_boost())
 	match r.mode:
 		"career":
 			g.best = maxi(g.best, score)
@@ -329,6 +456,7 @@ func record_run(game: String, r: Dictionary) -> Array:
 	data.history.push_front([today(), game, r.mode, r.difficulty, score, r.correct, r.handled, r.passed])
 	data.history = data.history.slice(0, 40)
 	_check_totals()
+	lines.append_array(check_ranks())
 	save()
 	return lines
 

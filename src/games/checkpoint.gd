@@ -53,8 +53,7 @@ func build_world() -> void:
 	for x in [-2.0, -0.5, 1.0, 2.4]:
 		Scenery.box(world, Vector3(0.09, 1.9, 0.24), Vector3(x, 1.95, -4.2), trim)
 	Scenery.box(world, Vector3(4.4, 1.9, 0.02), Vector3(0.2, 1.95, -4.22), Mats.glass())
-	Scenery.city(world, -13.0, 6, 11)
-	Scenery.gate(world, Vector3(0.6, 0, -8.0), 4.0)
+	Places.backdrop(world, place, -9.0)
 	Scenery.box(world, Vector3(0.1, 2.3, 1.2), Vector3(-4.5, 1.15, -2.6), Mats.pbr("wood", Color(0.6, 0.6, 0.6), 1.0))
 	Scenery.box(world, Vector3(0.2, 3.6, 8.0), Vector3(-4.65, 1.8, -0.4), wall)
 	Scenery.box(world, Vector3(0.2, 3.6, 8.0), Vector3(4.9, 1.8, -0.4), wall)
@@ -92,6 +91,7 @@ func build_world() -> void:
 		Scenery.box(world, Vector3(0.1, 2.8, 0.1), Vector3(x, 1.4, 0.0), trim)
 	Scenery.box(world, Vector3(3.15, 0.14, 0.12), Vector3(0.07, 2.62, 0.0), trim)
 	Scenery.omni(world, Vector3(0.6, 2.6, 0.9), Color(1.0, 0.92, 0.82), 0.7, 4.0)
+	Scenery.text(world, Places.sign_text("checkpoint", place), Vector3(0.2, 3.25, -4.07), 0.19, Color(0.05, 0.12, 0.25))
 	cctv = desk.find_child("screen", true, false)
 
 func tools() -> Array:
@@ -99,6 +99,9 @@ func tools() -> Array:
 	if day >= 2: t.append(["uv", "UV Lamp"])
 	if day >= 3: t.append(["scan", "Bag Scan"])
 	return t
+
+func truth() -> String:
+	return "deny" if not case.violations.is_empty() else "approve"
 
 func decisions() -> Array:
 	return [["deny", "DENY", UI.BAD], ["approve", "APPROVE", UI.GOOD]]

@@ -2,9 +2,9 @@ extends "res://src/games/base_game.gd"
 ## Evacuation Officer: decide who boards the few vehicles leaving a disaster zone.
 
 const SCENARIOS := [
-	{"name": "River Flood", "zone": "RIVER", "hazard": "hypothermia", "sign": "Shivering, lips blue, soaked to the chest.", "amb": "amb_flood"},
+	{"name": "Monsoon Flood", "zone": "RIVERSIDE", "hazard": "hypothermia", "sign": "Shivering, lips blue, soaked to the chest.", "amb": "amb_flood"},
 	{"name": "Earthquake", "zone": "OLDTOWN", "hazard": "crush injury", "sign": "Swollen, bruised arm — trapped under masonry for hours.", "amb": "amb_disaster"},
-	{"name": "Wildfire", "zone": "HILLSIDE", "hazard": "smoke inhalation", "sign": "Soot around the mouth, a wheezing cough.", "amb": "amb_fire"},
+	{"name": "Volcanic Eruption", "zone": "FOOTHILLS", "hazard": "ash inhalation", "sign": "Grey ash around the mouth, a wheezing cough.", "amb": "amb_fire"},
 	{"name": "Zombie Outbreak", "zone": "EASTFIELD", "hazard": "a bite", "sign": "A bite wound hidden under a sleeve.", "amb": "amb_zombie"},
 	{"name": "Chemical Release", "zone": "DOCKLANDS", "hazard": "contamination", "sign": "Burning rash and yellow residue on clothing.", "amb": "amb_disaster"},
 ]
@@ -48,7 +48,7 @@ func build_world() -> void:
 	Scenery.ground(world, "asphalt", Vector2(70, 70), 0.3)
 	var r := RandomNumberGenerator.new()
 	r.seed = day * 17
-	Scenery.city(world, -15.0, 9, 60 + k, k != 0)
+	Places.backdrop(world, place, -10.0, Vector3.ZERO, false, k == 1)
 	Scenery.barrier_line(world, Vector3(-9.0, 0, -6.6), 10)
 	for i in 4:
 		Scenery.crate(world, Vector3(-4.2 + i * 0.55, 0, -2.6 - (i % 2) * 0.4), 0.5, "metal" if i % 2 else "wood", i * 0.4, Color(0.7, 0.75, 0.6))
@@ -79,9 +79,11 @@ func build_world() -> void:
 			Scenery.smoke(world, Vector3(6, 0.5, -11), 2.0)
 			shake = 0.02
 		2:
-			for i in 4:
-				Scenery.fire(world, Vector3(-8.0 + i * 5.4, 0.3, -10.5 - (i % 2)), 2.0, i % 2 == 0)
-				Scenery.smoke(world, Vector3(-7.0 + i * 5.0, 3.0, -13), 3.5)
+			for i in 3:
+				Scenery.fire(world, Vector3(-9.0 + i * 8.5, 0.3, -9.0), 1.2, i % 2 == 0)
+				Scenery.smoke(world, Vector3(-8.0 + i * 8.0, 2.0, -11), 3.0)
+			for i in 14:
+				Scenery.box(world, Vector3(r.randf_range(0.5, 1.4), 0.02, r.randf_range(0.4, 1.0)), Vector3(r.randf_range(-6, 6), 0.012, r.randf_range(-3, 1)), Mats.flat(Color(0.33, 0.32, 0.31), 1.0), Vector3(0, r.randf() * 3, 0))
 		3:
 			Scenery.fence(world, Vector3(0, 0, -8.2), 22.0)
 			for i in 4:
@@ -103,13 +105,13 @@ func build_world() -> void:
 	_new_bus(false)
 
 func _new_bus(animated: bool) -> void:
-	bus = Scenery.bus(world, Color(0.75, 0.5, 0.06), "EVACUATION  •  SHELTER 4")
+	bus = Scenery.bus(world, Color(0.75, 0.5, 0.06), "EVACUATION  •  %s" % Places.info(place).post)
 	bus.position = Vector3(-18.0 if animated else 1.2, 0, -4.6)
 	if animated:
 		bus.create_tween().tween_property(bus, "position:x", 1.2, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func shift_start() -> void:
-	state.buses = int(R.get("buses", supply_of(3) + 1))
+	state.buses = int(R.get("buses", supply_of(3) + 1)) + (1 if perks() and Save.has("spare_bus") else 0)
 	state.seats = capacity()
 	state.held = 0
 	state.saved = 0
@@ -129,15 +131,15 @@ func decisions() -> Array:
 func make_case(_i: int) -> Dictionary:
 	var s := scenario()
 	var spec := Human.random_spec(rng)
-	var last: String = pick(LAST)
-	var name := "%s %s" % [pick(FIRST_M if spec.male else FIRST_F), last]
+	var last: String = last_name()
+	var name := "%s %s" % [first_name(spec.male), last]
 	var size: int = pick([1, 1, 2, 2, 3, 4])
 	var members := []
 	var names := [name]
 	for i in size - 1:
 		var m := Human.random_spec(rng)
 		members.append(m)
-		names.append("%s %s" % [pick(FIRST_M if m.male else FIRST_F), last])
+		names.append("%s %s" % [first_name(m.male), last])
 	var c := {"spec": spec, "photo_spec": spec, "name": name, "members": members, "names": names, "listed": names.duplicate(), "zone": s.zone,
 		"violations": [], "hazard": false, "priority": "", "arm": "No visible injuries.", "size": size}
 	if rng.randf() < 0.36:
@@ -173,7 +175,7 @@ func make_case(_i: int) -> Dictionary:
 					"a bite": spec.marks = [{"kind": "bite", "where": "neck"}]
 					"contamination": spec.marks = [{"kind": "rash", "where": "neck"}, {"kind": "rash", "where": "face"}]
 					"hypothermia": spec.condition = "pale"
-					"smoke inhalation": spec.mood = "ill"
+					"ash inhalation": spec.mood = "ill"
 					_: spec.marks = [{"kind": "scratch", "where": "forearm"}]
 	c.greeting = pick(["Please, we have to get out.", "Is this the last bus?", "Here's our pass.", "The water — the street is gone.", "Take us, please. We're all here."])
 	return c
@@ -227,6 +229,13 @@ func _send_bus() -> void:
 		bus = Node3D.new()
 		world.add_child(bus)
 	_refresh_top()
+
+func advice() -> String:
+	if case.hazard: return "refer"
+	if not case.violations.is_empty(): return "deny"
+	if case.priority != "":
+		return "board" if state.seats >= case.size or state.buses > 1 else "hold"
+	return "board" if state.seats - case.size >= 2 else "hold"
 
 func truth() -> String:
 	if case.hazard: return "refer"

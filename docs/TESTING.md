@@ -1,40 +1,35 @@
-# Testing report — v1.1.0
+# Testing report — v1.2.0
 
 ## Tested (Linux build machine, no GPU)
-- Automated suite `tests/test_game.gd`: **183 checks, 0 failures**, run against a clean copy of the project and
+- Automated suite `tests/test_game.gd`: **332 checks, 0 failures**, run against a clean copy of the project and
   against the files extracted from the built APK.
-  - Menu pages, back navigation, a simulated tap on a menu button.
-  - All eight games: full shifts with correct decisions, saving, progression; Night Watch live events and power failure.
-  - All eight challenges are winnable; endless, daily challenge, difficulty settings and case timer.
-  - Resume, pause, wrong-decision consequences, save/load, corrupted-save recovery, reset.
-  - Swipe scrolling of long panels with simulated touch events (the Border Patrol "Papers" problem).
-  - Developer-credit mechanism, without the real codes in the test files.
-- The two real developer codes were typed into the Settings nickname box once, using a temporary script that was
-  deleted afterwards: on, off, persistence after restart and reset, lower-case treated as a normal nickname.
-- Visual review of rendered screenshots (software OpenGL, 1600x900) of menus and the new games.
-- APK: signature, zipalign, package details (see build log `4-apk-verify.log`).
+  - Everything covered in v1.1.0 (all eight games, challenges, endless, daily, difficulty, resume, swipe scrolling).
+  - New: every place builds, every mini-game opens in several places, rank thresholds and one-time promotion bonuses,
+    place/supply/desk/outfit purchases, Call HQ, Commendation Slips, no perks in challenges, new menu pages.
+- Upgrade check: a save written by the v1.1.0 code (mid-shift in all eight games) loaded in v1.2.0; progress kept,
+  no back pay for ranks already earned, and every unfinished shift could be completed.
+- Developer switch re-checked with a temporary script outside the project, then deleted.
+- Visual review of rendered screenshots (software OpenGL) of menus, games and all eleven places.
+- APK: signature, zipalign and package details.
 
 ## NOT tested
-- The APK has not been installed or launched on any Android phone or emulator.
-- Frame rate, loading time, memory, battery, heat, real touch feel, pinch zoom, audio output on a device.
-- Real Android back gesture and interruption (only the handlers were called).
-- The GitHub Actions workflow has not run on GitHub; its Godot commands were rehearsed locally.
-- Audio was generated but not listened to.
-- Updating over an installed v1.0.0 on a real phone (same package name, same signing key, higher version code).
+- Not installed or launched on any Android phone or emulator.
+- Frame rate, loading time, memory, battery, heat, touch feel and audio on a device.
+- The GitHub Actions workflow has not been run by the developer of this update.
 
 ## Known limits
 - Realism is semi-realistic mobile 3D, not commercial AAA quality. Vehicles, the dog and props are simple models.
 - There are no child characters; families are made of adults.
+- Places are original low-poly scenery inspired by real regions, not copies of real landmarks.
 - Characters "speak" with short synthetic blips, not recorded voices.
 - The developer-credit check is offline. Only salted, slowed hashes are stored, but no offline app is impossible to
   modify, and short codes can in principle be guessed by brute force.
 
 ## Phone checklist
-1. Install over v1.0.0; your earlier level and credits are still there.
-2. Menu opens in landscape; "Mini-Games" lists eight games.
-3. Border Patrol > Papers: swipe up and down to the bottom of all documents.
-4. Start one shift in each of the four new games.
-5. Night Watch: switch cameras, try the Wall, Night Vision and Breaker.
-6. Music and effects play; mute works.
-7. Home button mid-shift, return: pause screen shows. Close the app, reopen: "Resume" is offered.
-8. Note any stutter (try Settings > 3D resolution > Performance).
+1. Install over the old version; your level and credits are still there.
+2. The home screen shows your rank badge; "My Rank" lists the ladder.
+3. Mini-Games: change a place with the "Place" button and start a shift there.
+4. Shop: open all five tabs and buy something.
+5. In a Career shift, use Call HQ (buy it under Supplies first).
+6. Resume any shift you had left unfinished (travellers' names may have changed).
+7. Note any stutter in Metro Manila (try Settings > 3D resolution > Performance).

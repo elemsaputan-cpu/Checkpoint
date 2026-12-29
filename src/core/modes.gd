@@ -39,9 +39,16 @@ const COSMETICS := {
 	"team_delta": {"name": "Delta Team", "price": 900, "slot": "team", "value": "delta", "desc": "A third set of colleagues."},
 	"env_dusk": {"name": "Golden Hour environments", "price": 600, "slot": "sky", "value": "dusk", "desc": "Outdoor posts are lit by a low evening sun."},
 	"env_night": {"name": "Graveyard Shift environments", "price": 600, "slot": "sky", "value": "night", "desc": "Outdoor posts at night."},
+	"env_sunrise": {"name": "Sunrise Shift environments", "price": 700, "slot": "sky", "value": "sunrise", "desc": "Outdoor posts in soft pink morning light."},
+	"env_rain": {"name": "Habagat Monsoon environments", "price": 800, "slot": "sky", "value": "rain", "desc": "Outdoor posts under heavy monsoon rain."},
+	"uni_navy": {"name": "Navy Patrol uniforms", "price": 800, "slot": "uniform", "value": "navy", "desc": "Deep navy uniforms for police and guards."},
+	"uni_orange": {"name": "Rescue Orange uniforms", "price": 900, "slot": "uniform", "value": "orange", "desc": "High-visibility orange for your colleagues."},
+	"uni_khaki": {"name": "Heritage Khaki uniforms", "price": 1000, "slot": "uniform", "value": "khaki", "desc": "Classic khaki field uniforms."},
+	"team_echo": {"name": "Echo Team", "price": 1100, "slot": "team", "value": "echo", "desc": "A fourth set of colleagues."},
 }
 
-const UNIFORMS := {"olive": Color(0.24, 0.27, 0.15), "maroon": Color(0.28, 0.06, 0.09)}
+const UNIFORMS := {"olive": Color(0.24, 0.27, 0.15), "maroon": Color(0.28, 0.06, 0.09),
+	"navy": Color(0.03, 0.06, 0.2), "orange": Color(0.85, 0.34, 0.03), "khaki": Color(0.55, 0.45, 0.26)}
 
 static func daily(date: String) -> Dictionary:
 	var r := RandomNumberGenerator.new()

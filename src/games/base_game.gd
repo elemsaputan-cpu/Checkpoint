@@ -29,6 +29,8 @@ var subject: Human
 var phase := "briefing"        # briefing, arriving, inspect, feedback, leaving, done
 var elapsed := 0.0
 var rng := RandomNumberGenerator.new()
+var place := "intramuros"
+var _advised := -1             # case index HQ has already answered
 
 var spot := Vector3(0, 0, -0.55)
 var focus_body := Vector3(0, 1.18, 0)
@@ -72,6 +74,11 @@ func mood(normal: String) -> String:
 	var sky: String = Save.data.equipped.sky
 	return sky if sky != "" and normal != "indoor" else normal
 func persistent() -> bool: return mode == "career"
+## Shop perks never apply to challenges or the daily challenge.
+func perks() -> bool: return mode in ["career", "endless"]
+## The right call for the current case, without changing anything ("" if unknown).
+func advice() -> String: return truth()
+func truth() -> String: return ""
 func build_world() -> void: pass
 func make_case(_i: int) -> Dictionary: return {}
 func tools() -> Array: return []
@@ -79,6 +86,11 @@ func use_tool(_t: String) -> void: pass
 func decisions() -> Array: return []
 func judge(_decision: String) -> Dictionary: return {}
 func on_arrive() -> void: pass
+## Shop perk: a plain verdict on the seal, placed at the top of the open panel.
+func _loupe(genuine: bool, what: String) -> void:
+	var l := UI.label("Loupe: the %s seal is genuine." % what if genuine else "Loupe: the %s is FORGED." % what, 24, UI.ACCENT, true)
+	panel_body.add_child(l)
+	panel_body.move_child(l, 0)
 func on_leave(_decision: String) -> void: pass
 func shift_start() -> void: pass
 func shift_report() -> String: return ""
@@ -97,6 +109,9 @@ func _configure() -> void:
 	else:
 		g.resume = {}
 		difficulty = Save.difficulty()
+	place = str(resume.get("place", Save.place(id)))
+	if not Places.LIST.has(place):
+		place = Save.place(id)
 	if mode == "challenge" or mode == "daily":
 		difficulty = "normal"
 	R = Modes.DIFF[difficulty].duplicate()
@@ -112,6 +127,8 @@ func _configure() -> void:
 		day = d.day
 	elif mode == "endless":
 		day = 1
+	if perks() and Save.has("stopwatch") and int(R.time) > 0:
+		R.time = int(R.time) + 20
 	if not resume.is_empty():
 		day = int(resume.day); index = int(resume.index); score = int(resume.score)
 		correct = int(resume.correct); mistakes = int(resume.mistakes); caught = int(resume.get("caught", 0))
@@ -120,7 +137,7 @@ func _configure() -> void:
 	total = 9999 if mode == "endless" else (R.cases if R.cases > 0 else case_count(day))
 
 func lives() -> int:
-	return int(R.lives)
+	return int(R.lives) + (1 if perks() and Save.has("trust") else 0)
 
 ## Probability of something being wrong, scaled by difficulty.
 func threat(p: float) -> float:
@@ -132,7 +149,7 @@ func supply_of(n: int) -> int:
 
 func save_resume() -> void:
 	Save.data.games[id].resume = {"day": day, "index": index, "score": score, "correct": correct, "mistakes": mistakes, "caught": caught,
-		"clock": _clock, "state": state, "mode": mode, "difficulty": difficulty}
+		"clock": _clock, "state": state, "mode": mode, "difficulty": difficulty, "place": place}
 
 func _ready() -> void:
 	Save.data["last"] = id
@@ -371,6 +388,7 @@ func _briefing() -> void:
 		intro += "     Time per case: [b]%d s[/b]" % R.time
 	if index > 0:
 		intro = "[color=#7fd694]Resuming: %d case(s) already decided.[/color]\n" % index + intro
+	intro = "[color=#dbad4d][b]%s[/b][/color]\nOn duty: %s  •  %s\n" % [Places.sign_text(id, place), Ranks.game_title(id), Save.data.name] + intro
 	_dialog(head, [UI.rich(intro + "\n\n" + rules(day))], [
 		UI.button("Main menu", func(): main.goto_menu(), UI.NEUTRAL),
 		UI.button("Begin shift", _begin, UI.GOOD, Vector2(260, 68))])
@@ -411,6 +429,8 @@ func next_case() -> void:
 	var salt := Save.today() if mode == "daily" else str(Save.data.games[id].shifts)
 	rng.seed = hash("%s|%d|%d|%s|%s" % [id, day, index, salt, mode])
 	case = make_case(index)
+	if Places.info(place).ph and case.has("greeting") and rng.randf() < 0.3:
+		case.greeting = pick(Places.PH_GREETINGS)
 	if difficulty == "expert" and case.has("spec"):
 		case.spec.erase("mood")
 	_refresh_top()
@@ -461,8 +481,53 @@ func _fill_bar(enabled: bool) -> void:
 	for t in tools():
 		tool_row.add_child(UI.button(t[1], func():
 			if phase == "inspect": use_tool(t[0]), UI.NEUTRAL, Vector2(96, 62), 21))
+	_hq_button()
 	for d in decisions():
 		decision_row.add_child(UI.button(d[1], decide.bind(d[0]), d[2], Vector2(170, 68), 24))
+
+func _hq_text() -> String:
+	return "Call HQ (∞)" if Save.unlimited() else "Call HQ (%d)" % Save.item_count("hint")
+
+func _hq_button(min_size := Vector2(96, 62), font := 21) -> void:
+	if not perks() or not Save.has_item("hint"):
+		return
+	var b := UI.button(_hq_text(), func(): pass, UI.WARN, min_size, font)
+	b.pressed.connect(func():
+		if call_hq():
+			b.text = _hq_text())
+	tool_row.add_child(b)
+
+## Spends one call (only once per case) and shows the recommended decision.
+func call_hq() -> bool:
+	if not perks() or phase != "inspect" or overlay != null:
+		return false
+	var best := advice()
+	if best == "":
+		say("HQ: nothing to report on that yet.")
+		return false
+	var key := _advice_key()
+	if _advised != key:
+		if not Save.use_item("hint"):
+			return false
+		_advised = key
+	for d in decisions():
+		if d[0] == best:
+			panel_text("HQ advises", "[center][font_size=44][color=#dbad4d][b]%s[/b][/color][/font_size][/center]" % d[1])
+	return true
+
+func _advice_key() -> int:
+	return index
+
+## Mistakes at which the run ends.
+func fatal_mistakes() -> int:
+	return lives()
+
+## Uses a commendation slip when a mistake would otherwise end the run.
+func spare_mistake() -> bool:
+	if perks() and mistakes >= fatal_mistakes() and Save.use_item("pardon"):
+		mistakes -= 1
+		return true
+	return false
 
 func decide(decision: String) -> void:
 	if phase != "inspect":
@@ -474,7 +539,7 @@ func decide(decision: String) -> void:
 	var points := 0
 	var note: String = res.get("note", "")
 	if res.correct:
-		var bonus := clampi(int(60 - elapsed) , 0, 50)
+		var bonus := clampi(int((75 if Save.has("coffee") else 60) - elapsed), 0, 50)
 		points = 100 + bonus
 		correct += 1
 	else:
@@ -483,6 +548,8 @@ func decide(decision: String) -> void:
 		if Save.has("union") and mistakes == 1:
 			points = 0
 			note += "\n[i]Your union representative waived the score penalty.[/i]"
+		if spare_mistake():
+			note += "\n[color=#dbad4d]A commendation slip cancelled this mistake.[/color]"
 	score += points
 	index += 1
 	var stopped: bool = res.correct and res.get("stopped", false)
@@ -647,8 +714,24 @@ const LAST := ["Kovac", "Santos", "Orlov", "Haddad", "Tanaka", "Novak", "Reyes",
 func pick(a: Array):
 	return a[rng.randi() % a.size()]
 
+const PH_M := ["Juan", "Jose", "Mark", "Paolo", "Ramon", "Andres", "Carlo", "Miguel", "Emilio", "Renato", "Jomar", "Danilo"]
+const PH_F := ["Maria", "Liza", "Joy", "Rowena", "Angelica", "Cristina", "Teresa", "Luzviminda", "Maricel", "Divina", "Analyn", "Carmela"]
+const PH_LAST := ["Santos", "Reyes", "Cruz", "Bautista", "Ocampo", "Garcia", "Mendoza", "Aquino", "Villanueva", "Ramos", "Castillo", "Dimaculangan", "Macapagal", "Salonga"]
+
+## Mostly Filipino names at Philippine posts.
+func _local() -> bool:
+	return Places.info(place).ph and rng.randf() < 0.7
+
+func first_name(male: bool) -> String:
+	if _local():
+		return pick(PH_M if male else PH_F)
+	return pick(FIRST_M if male else FIRST_F)
+
+func last_name() -> String:
+	return pick(PH_LAST if _local() else LAST)
+
 func random_name(male: bool) -> String:
-	return "%s %s" % [pick(FIRST_M if male else FIRST_F), pick(LAST)]
+	return "%s %s" % [first_name(male), last_name()]
 
 ## Fictional calendar: shift day N is N days after 10 March 2031.
 func today() -> int:

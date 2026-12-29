@@ -14,7 +14,7 @@ env:
 jobs:
   apk:
     runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
@@ -66,7 +66,7 @@ jobs:
       - name: Run gameplay tests
         run: |
           set -o pipefail
-          timeout 1500 "$GODOT" --headless --path "$PROJECT" -s tests/test_game.gd 2>&1 | tee test.log
+          timeout 2100 "$GODOT" --headless --path "$PROJECT" -s tests/test_game.gd 2>&1 | tee test.log
           grep -q " 0 failures" test.log
 
       - name: Export APK

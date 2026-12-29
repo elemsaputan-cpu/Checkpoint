@@ -7,6 +7,7 @@ var page := ""
 var ui: CanvasLayer
 var content: Control
 var modal: Control
+var shop_tab := "Equipment"
 var world: Node3D
 var cam: Camera3D
 var _t := 0.0
@@ -25,8 +26,7 @@ func _backdrop() -> void:
 	Scenery.environment(world, "dusk")
 	Scenery.ground(world, "asphalt", Vector2(60, 60), 0.35)
 	Scenery.barrier_line(world, Vector3(-7, 0, -3.5), 6)
-	Scenery.gate(world, Vector3(1.5, 0, -7), 5.0)
-	Scenery.city(world, -22.0, 9, 3)
+	Places.backdrop(world, "intramuros", -8.0)
 	Scenery.lamp(world, Vector3(-3.5, 0, -2), true)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 2031
@@ -87,7 +87,7 @@ func show_page(p: String) -> void:
 	var head := UI.hbox(24)
 	head.add_child(UI.button("‹  Back", show_page.bind("home")))
 	head.add_child(UI.label({"games": "SELECT ASSIGNMENT", "challenges": "CHALLENGES", "profile": "PROFILE, RECORDS & HISTORY", "achievements": "ACHIEVEMENTS & MISSIONS",
-		"shop": "EQUIPMENT & UNLOCKS", "help": "INSTRUCTIONS", "settings": "SETTINGS"}[p], 40, UI.ACCENT))
+		"shop": "SHOP", "ranks": "RANKS & PROMOTIONS", "help": "INSTRUCTIONS", "settings": "SETTINGS"}[p], 40, UI.ACCENT))
 	v.add_child(head)
 	call("_page_" + p, v)
 
@@ -121,13 +121,20 @@ func _home() -> void:
 	left.add_child(logo)
 	var last: String = Save.data.get("last", "checkpoint")
 	left.add_child(UI.button("▶   PLAY  —  " + main.REGISTRY[last].title, _play.bind(last), UI.GOOD, Vector2(520, 74), 28))
-	for e in [["Mini-Games", "games"], ["Challenges", "challenges"], ["Profile & Statistics", "profile"], ["Achievements", "achievements"], ["Equipment & Unlocks", "shop"], ["Instructions", "help"], ["Settings & Sound", "settings"]]:
-		left.add_child(UI.button(e[0], show_page.bind(e[1]), UI.NEUTRAL, Vector2(520, 58)))
+	for e in [["Mini-Games", "games"], ["Challenges", "challenges"], ["My Rank", "ranks"], ["Profile & Statistics", "profile"], ["Achievements", "achievements"], ["Shop", "shop"], ["Instructions", "help"], ["Settings & Sound", "settings"]]:
+		left.add_child(UI.button(e[0], show_page.bind(e[1]), UI.NEUTRAL, Vector2(520, 52)))
 	var card := PanelContainer.new()
 	card.custom_minimum_size = Vector2(420, 0)
 	var v := UI.vbox(6)
 	card.add_child(v)
-	v.add_child(UI.label(Save.data.name, 32, UI.ACCENT))
+	var who := UI.hbox(14)
+	who.add_child(Ranks.badge(Ranks.index_of(Save.data.xp), 84))
+	var names := UI.vbox(0)
+	names.add_child(UI.label(Ranks.title(), 30, UI.ACCENT))
+	names.add_child(UI.label(Save.data.name, 26))
+	names.add_child(UI.label(Ranks.next_text(), 18, UI.DIM))
+	who.add_child(names)
+	v.add_child(who)
 	v.add_child(UI.label("Level %d   •   %d XP   •   %s credits" % [Save.level(), Save.data.xp, Save.credits_text()], 22, UI.DIM))
 	var bar := ProgressBar.new()
 	bar.value = Save.level_progress() * 100
@@ -188,6 +195,7 @@ func _page_games(v: VBoxContainer) -> void:
 		col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 		col.add_child(UI.label(info.title, 28, UI.ACCENT, true))
 		col.add_child(UI.label(info.blurb, 19, UI.DIM, true))
+		col.add_child(UI.label("Your title: %s" % Ranks.game_title(id), 20, UI.ACCENT, true))
 		col.add_child(UI.label("Day %d  •  Game level %d  •  %s\nBest %d  •  Endless best %d  •  Accuracy %s\nUnlocked ✔   Challenge: %s" % [g.day, Save.game_level(id), Modes.DIFF[Save.difficulty()].name, g.best, g.endless_best, _acc(g.correct, g.total),
 			"won ★" if g.won else ("open" if Save.challenge_open(id) else "reach day 2")], 19, UI.TEXT, true))
 		var buttons := UI.hbox(8)
@@ -197,9 +205,31 @@ func _page_games(v: VBoxContainer) -> void:
 		c.disabled = not Save.challenge_open(id)
 		buttons.add_child(c)
 		col.add_child(buttons)
+		col.add_child(UI.button("Place: %s  ▸" % Places.info(Save.place(id)).name, _pick_place.bind(id), UI.NEUTRAL, Vector2(420, 50), 21))
 		row.add_child(col)
 		grid.add_child(card)
 	v.add_child(UI.scroll(grid))
+
+func _pick_place(game: String) -> void:
+	var grid := GridContainer.new()
+	grid.columns = 3
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 10)
+	for id in Places.LIST:
+		var p: Dictionary = Places.LIST[id]
+		var owned: bool = Save.owns_place(id)
+		var b := UI.button(("● " if Save.place(game) == id else "") + p.name + ("" if owned else "  —  %d" % p.price), func():
+			if Save.owns_place(id):
+				Save.set_place(game, id)
+				go_back()
+				show_page("games")
+			else:
+				go_back()
+				shop_tab = "Places"
+				show_page("shop"), UI.GOOD if Save.place(game) == id else UI.NEUTRAL, Vector2(340, 58), 21)
+		grid.add_child(b)
+	modal = UI.modal(ui, "Where will you serve?", [UI.label("%s. Places with a price are unlocked in the shop." % main.REGISTRY[game].title, 22, UI.DIM, true), grid],
+		[UI.button("Close", go_back, UI.GOOD)], 1150)
 
 func _page_challenges(v: VBoxContainer) -> void:
 	var list := UI.vbox(10)
@@ -254,18 +284,52 @@ func _page_profile(v: VBoxContainer) -> void:
 	var list := UI.vbox(12)
 	list.add_child(_name_row())
 	var d: Dictionary = Save.data
-	var text := "[b]Level[/b] %d     [b]Experience[/b] %d     [b]Credits[/b] %s\n[b]Shifts played[/b] %d     [b]Decisions[/b] %d     [b]Accuracy[/b] %s     [b]Threats stopped[/b] %d\n" % [Save.level(), d.xp, Save.credits_text(), d.played, d.total, _acc(d.correct, d.total), d.caught]
+	var text := "[b]Rank[/b] %s\n" % Ranks.title() + "[b]Level[/b] %d     [b]Experience[/b] %d     [b]Credits[/b] %s\n[b]Shifts played[/b] %d     [b]Decisions[/b] %d     [b]Accuracy[/b] %s     [b]Threats stopped[/b] %d\n" % [Save.level(), d.xp, Save.credits_text(), d.played, d.total, _acc(d.correct, d.total), d.caught]
 	var won: int = Save.GAMES.filter(func(n): return d.games[n].won).size()
 	text += "[b]Records:[/b] longest correct streak %d  •  flawless runs %d  •  challenges won %d of 8  •  daily challenges won %d\n\n" % [d.best_streak, d.perfect, won, d.daily_wins]
 	for id in main.REGISTRY:
 		var g: Dictionary = d.games[id]
-		text += "[color=#dbad4d][b]%s[/b][/color]  (level %d)\nDay %d  •  Best %d  •  Endless %d in %d cases  •  Shifts %d  •  Correct %d of %d\n" % [main.REGISTRY[id].title, Save.game_level(id), g.day, g.best, g.endless_best, g.endless_cases, g.shifts, g.correct, g.total]
+		text += "[color=#dbad4d][b]%s[/b][/color]  (level %d, %s)\nDay %d  •  Best %d  •  Endless %d in %d cases  •  Shifts %d  •  Correct %d of %d\n" % [main.REGISTRY[id].title, Save.game_level(id), Ranks.game_title(id), g.day, g.best, g.endless_best, g.endless_cases, g.shifts, g.correct, g.total]
 	text += "\n[color=#dbad4d][b]GAME HISTORY[/b][/color]\n"
 	if d.history.is_empty():
 		text += "No finished shifts yet."
 	for h in d.history:
 		text += "%s  •  %s  •  %s, %s  •  %d pts  •  %d/%d  %s\n" % [h[0], main.REGISTRY[h[1]].title, str(h[2]).capitalize(), Modes.DIFF[h[3]].name, h[4], h[5], h[6], "✔" if h[7] else ""]
 	list.add_child(UI.rich(text))
+	v.add_child(UI.scroll(list))
+
+func _page_ranks(v: VBoxContainer) -> void:
+	var list := UI.vbox(12)
+	var now := Ranks.index_of(Save.data.xp)
+	var top := UI.hbox(24)
+	top.add_child(Ranks.badge(now, 130))
+	var col := UI.vbox(6)
+	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	col.add_child(UI.label("%s  •  %s" % [Ranks.title(), Save.data.name], 40, UI.ACCENT))
+	col.add_child(UI.label("%d XP  •  %s" % [Save.data.xp, Ranks.next_text()], 24, UI.DIM))
+	var bar := ProgressBar.new()
+	bar.value = Ranks.progress() * 100
+	bar.custom_minimum_size.y = 18
+	bar.show_percentage = false
+	bar.add_theme_stylebox_override("fill", UI.box(UI.ACCENT, 6, Color.TRANSPARENT, 0, 0))
+	bar.add_theme_stylebox_override("background", UI.box(Color(0, 0, 0, 0.5), 6, Color.TRANSPARENT, 0, 0))
+	col.add_child(bar)
+	col.add_child(UI.label("Every promotion pays a credit bonus.", 20, UI.DIM))
+	top.add_child(col)
+	list.add_child(top)
+	list.add_child(UI.label("ASSIGNMENT TITLES", 28, UI.ACCENT))
+	for id in main.REGISTRY:
+		var g: Dictionary = Save.data.games[id]
+		var at := Ranks.game_index(g.xp)
+		var more: String = "top title" if at >= Ranks.GAME_STEPS.size() - 1 else "%d XP to %s" % [Ranks.GAME_STEPS[at + 1] - g.xp, Ranks.GAME_TITLES[id][at + 1]]
+		list.add_child(UI.label("%s:  %s   (%s)" % [main.REGISTRY[id].title, Ranks.game_title(id), more], 23, UI.TEXT, true))
+	list.add_child(UI.label("CAREER LADDER", 28, UI.ACCENT))
+	for i in Ranks.LADDER.size():
+		var row := UI.hbox(16)
+		row.add_child(Ranks.badge(i, 56))
+		var l := UI.label("%s%s   —   %d XP" % ["▶ " if i == now else "", Ranks.LADDER[i][1], Ranks.LADDER[i][0]], 25, UI.ACCENT if i == now else (UI.TEXT if i < now else UI.DIM))
+		row.add_child(l)
+		list.add_child(row)
 	v.add_child(UI.scroll(list))
 
 func _page_achievements(v: VBoxContainer) -> void:
@@ -301,18 +365,42 @@ func _shop_card(list: Control, name_: String, desc: String, label: String, enabl
 	list.add_child(card)
 
 func _page_shop(v: VBoxContainer) -> void:
-	v.add_child(UI.label("Credits: %s    (earned from correct decisions, shift scores, challenges and missions)" % Save.credits_text(), 26, UI.DIM))
+	v.add_child(UI.label("Credits: %s    (earned from correct decisions, shift scores, promotions, challenges and missions)" % Save.credits_text(), 24, UI.DIM, true))
+	var tabs := UI.hbox(8)
+	for t in ["Equipment", "Supplies", "Places", "Desk", "Outfits & Skies"]:
+		tabs.add_child(UI.button(t, func():
+			shop_tab = t
+			show_page("shop"), UI.GOOD if shop_tab == t else UI.NEUTRAL, Vector2(200, 58), 23))
+	v.add_child(tabs)
 	var list := UI.vbox(10)
-	list.add_child(UI.label("EQUIPMENT", 26))
-	for id in Save.UPGRADES:
-		var u: Array = Save.UPGRADES[id]
-		_shop_card(list, u[0], u[2], "Owned ✔" if Save.has(id) else "Buy — %d" % u[1], not Save.has(id) and Save.can_pay(u[1]), Save.buy.bind(id))
-	list.add_child(UI.label("CHARACTERS, UNIFORMS & ENVIRONMENTS", 26))
-	for id in Modes.COSMETICS:
-		var c: Dictionary = Modes.COSMETICS[id]
-		var owned: bool = Save.data.cosmetics.has(id)
-		var on: bool = Save.data.equipped[c.slot] == c.value
-		_shop_card(list, c.name, c.desc, ("In use ✔" if on else "Use") if owned else "Buy — %d" % c.price, owned or Save.can_pay(c.price), Save.cosmetic.bind(id))
+	match shop_tab:
+		"Equipment":
+			for id in Save.UPGRADES:
+				var u: Array = Save.UPGRADES[id]
+				_shop_card(list, u[0], u[2], "Owned ✔" if Save.has(id) else "Buy — %d" % u[1], not Save.has(id) and Save.can_pay(u[1]), Save.buy.bind(id))
+		"Supplies":
+			list.add_child(UI.label("Used up as you play, in Career and Endless only.   You have:  Call HQ %s  •  Commendation Slips %s" % ["∞" if Save.unlimited() else str(Save.item_count("hint")), "∞" if Save.unlimited() else str(Save.item_count("pardon"))], 22, UI.TEXT, true))
+			for id in Save.SUPPLIES:
+				var s: Array = Save.SUPPLIES[id]
+				_shop_card(list, s[0], s[3], "Buy — %d" % s[1], Save.can_pay(s[1]), Save.buy_supply.bind(id))
+		"Places":
+			list.add_child(UI.label("Choose where each assignment takes place from its card under Mini-Games.", 22, UI.TEXT, true))
+			for id in Places.LIST:
+				var p: Dictionary = Places.LIST[id]
+				var owned: bool = Save.owns_place(id)
+				_shop_card(list, p.name + ("   (Philippines)" if p.ph else ""), p.desc, ("Included ✔" if p.price == 0 else "Owned ✔") if owned else "Buy — %d" % p.price, not owned and Save.can_pay(p.price), Save.buy_place.bind(id))
+		"Desk":
+			list.add_child(UI.label("Decorations appear on every post that has a desk.", 22, UI.TEXT, true))
+			for id in Places.DESK_ITEMS:
+				var d: Array = Places.DESK_ITEMS[id]
+				var owned: bool = Save.data.desk.has(id)
+				_shop_card(list, d[0], d[2], ("Shown ✔" if Save.data.desk[id] else "Hidden — show") if owned else "Buy — %d" % d[1], owned or Save.can_pay(d[1]), Save.desk_item.bind(id))
+		_:
+			for id in Modes.COSMETICS:
+				var c: Dictionary = Modes.COSMETICS[id]
+				var owned: bool = Save.data.cosmetics.has(id)
+				var on: bool = Save.data.equipped[c.slot] == c.value
+				_shop_card(list, c.name, c.desc, ("In use ✔" if on else "Use") if owned else "Buy — %d" % c.price, owned or Save.can_pay(c.price), Save.cosmetic.bind(id))
 	v.add_child(UI.scroll(list))
 
 func _page_help(v: VBoxContainer) -> void:
@@ -344,6 +432,9 @@ Switch between six live cameras. Mark what you see as INTRUDER or ALL CLEAR befo
 
 [color=#dbad4d][b]SUPPLY INSPECTOR[/b][/color]
 Count the load, read labels, scan and test. ACCEPT or REJECT. Stores run down with every delivery.
+
+[color=#dbad4d][b]RANKS, PLACES AND THE SHOP[/b][/color]
+Experience raises your career rank (see My Rank) and your title in each assignment; each promotion pays credits. Each card under Mini-Games has a Place button. The Shop sells equipment, one-use supplies (Call HQ and Commendation Slips), places, desk decorations, uniforms and skies.
 
 [color=#dbad4d][b]MODES AND DIFFICULTY[/b][/color]
 Career days, Endless runs, one Challenge per assignment and an offline Daily challenge. Choose Easy, Normal, Hard or Expert on the assignment screen; challenges and the daily use fixed rules.""")))
