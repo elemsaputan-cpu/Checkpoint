@@ -1,7 +1,7 @@
 extends "res://src/games/base_game.gd"
 ## Gate Officer: screen survivors, manage quarantine and keep the settlement alive.
 
-const ROLES := {"medic": ["a field medic", "medicine", 5], "farmer": ["a farmer with seed stock", "food", 14], "mechanic": ["a mechanic who can fix the generator", "morale", 10]}
+const ROLES := {"medic": ["a field medic", "medicine", 5, "medic po ako"], "farmer": ["a farmer with seed stock", "food", 14, "magsasaka po ako, may dala akong binhi"], "mechanic": ["a mechanic who can fix the generator", "morale", 10, "mekaniko po ako, kaya kong ayusin ang generator"]}
 
 var tested := {}
 var rolled := false
@@ -20,10 +20,11 @@ func rules(_d: int) -> String:
 		t += "• Genuine immunity certificates start with [b]IM-7[/b] and are signed by [b]Dr. Ilse Varga[/b].\n"
 	return t + "\nLose the settlement's morale or food and it falls."
 
-func tips() -> Array:
-	return [["Look closely", "Check [b]Eyes[/b], take a [b]Temperature[/b] and ask them to roll up their sleeves with [b]Arms[/b]. Ask questions and search the [b]Bag[/b]."],
-		["Uncertain?", "[b]Blood Test[/b] kits are scarce. Quarantine beds hold people until the next shift, but every occupant eats your food."],
-		["Consequences", "Letting infection in causes outbreaks. Turning healthy people away costs morale — and lives outside."]]
+func facts() -> Array:
+	var s := _settlement()
+	var out := ["Quarantine beds used: %d of %d" % [s.quarantine.size(), beds()]]
+	if day >= 3: out.append("Real certificate: starts IM-7, signed Dr. Ilse Varga")
+	return out
 
 func case_count(d: int) -> int: return mini(4 + d, 10)
 
@@ -155,29 +156,29 @@ func make_case(i: int) -> Dictionary:
 	spec.outfit.sleeve = 0.97
 	spec.outfit.backpack = rng.randf() < 0.55
 	var c := {"name": random_name(spec.male), "kind": kind, "role": "", "temp": rng.randf_range(36.2, 37.2), "bag": ["canned food", "water bottle", pick(["a family photo", "a torch", "a blanket", "a map", "batteries"])],
-		"story": "I walked from %s. Nobody has touched me." % pick(["the river district", "Eastfield", "the old quarry", "the rail yard"]), "arm": "Clean. No wounds.", "eyes": "Clear and focused.", "test": false, "cert": "", "signer": "", "infected": false}
+		"story": "Naglakad po ako galing %s. Wala namang humawak sa akin." % pick(["sa river district", "sa Eastfield", "sa lumang quarry", "sa rail yard"]), "arm": "Clean. No wounds.", "eyes": "Clear and focused.", "test": false, "cert": "", "signer": "", "infected": false}
 	var marks: Array = []
 	match kind:
 		"odd":
 			var why: String = pick(["heat", "flu", "scar", "dog", "tired"])
 			match why:
 				"heat":
-					c.temp = rng.randf_range(37.6, 38.1); c.story = "I pulled a cart for six hours in the sun. No water since noon."; spec.condition = "fever"
+					c.temp = rng.randf_range(37.6, 38.1); c.story = "Anim na oras akong naghila ng kariton sa init. Wala pa akong inom simula tanghali."; spec.condition = "fever"
 				"flu":
-					c.temp = rng.randf_range(37.6, 38.2); c.story = "It's just a cold. My nose has been running all week."; spec.mood = "ill"; c.bag.append("cold tablets")
+					c.temp = rng.randf_range(37.6, 38.2); c.story = "Sipon lang po ito. Buong linggo nang tumutulo ang ilong ko."; spec.mood = "ill"; c.bag.append("cold tablets")
 				"scar":
-					marks.append({"kind": "scratch", "where": "forearm"}); c.arm = "Parallel healed lines, pale edges. An old injury."; c.story = "Those are from barbed wire, weeks ago."
+					marks.append({"kind": "scratch", "where": "forearm"}); c.arm = "Parallel healed lines, pale edges. An old injury."; c.story = "Sa barbed wire po 'yan, ilang linggo na."; c.bite_answer = "Hindi po. " + c.story
 				"dog":
-					marks.append({"kind": "scratch", "where": "forearm"}); c.arm = "Three parallel scratches. No punctures."; c.story = "A stray dog jumped at me this morning."
+					marks.append({"kind": "scratch", "where": "forearm"}); c.arm = "Three parallel scratches. No punctures."; c.story = "May asong gala po na tumalon sa akin kanina."; c.bite_answer = "Hindi po kagat ng infected. " + c.story
 				"tired":
-					spec.condition = "pale"; c.story = "I haven't slept in three days."; spec.mood = "ill"
+					spec.condition = "pale"; c.story = "Tatlong araw na po akong walang tulog."; spec.mood = "ill"
 		"bitten":
 			c.infected = true; c.test = true
 			var where: String = "forearm" if rng.randf() < 0.75 else "neck"
 			marks.append({"kind": "bite", "where": where})
 			c.arm = "A fresh bite: two curved rows of punctures." if where == "forearm" else "Arms clean — but look at the neck."
 			c.temp = rng.randf_range(37.0, 38.6)
-			c.story = pick(["It's nothing. I fell on some glass.", "Please, don't send me back out.", "I feel completely fine."])
+			c.story = pick(["Wala po 'yan. Nadapa lang ako sa bubog.", "Parang awa niyo na, 'wag niyo akong palabasin.", "Okay na okay po ako, promise."])
 			spec.mood = "nervous"
 		"hidden":
 			c.infected = true; c.test = true
@@ -185,30 +186,30 @@ func make_case(i: int) -> Dictionary:
 			marks.append({"kind": "veins", "where": "neck"})
 			spec.condition = "infected"
 			c.eyes = "Bloodshot, pupils slow to react."
-			c.story = pick(["I'm only tired. Let me through.", "Something in the water made me sick, that's all."])
+			c.story = pick(["Pagod lang po ako. Papasukin niyo na ako.", "Sa tubig lang 'to, sumama ang tiyan ko. 'Yun lang."])
 		"early":
 			c.infected = true; c.test = true
 			c.temp = rng.randf_range(37.6, 38.0)
-			c.story = pick(["One of them grabbed me yesterday, but I got away... I mean, I saw one. From far off.", "I've been alone for days. Well — my friend was with me until last night. He got sick."])
+			c.story = pick(["May humablot po sa akin kahapon pero nakatakas ako... ay, nakakita lang pala ako. Sa malayo.", "Ilang araw na akong mag-isa. Ay, kasama ko pa pala ang kaibigan ko kagabi. Nagkasakit siya."])
 			spec.mood = "nervous"
 		"contaminated":
 			c.bag.append("a jacket soaked in dark blood")
-			c.story = "The jacket was my brother's. I couldn't leave it."
+			c.story = "Sa kuya ko po ang jacket na 'yan. Hindi ko kayang iwanan."
 		"forged":
 			c.infected = true; c.test = true
 			marks.append({"kind": "bite", "where": "forearm"})
 			c.arm = "A recent bite, half hidden by dirt."
 			c.cert = "IM-%d%03d" % [pick([1, 4, 9]), rng.randi() % 1000] if rng.randf() < 0.5 else "IM-7%03d" % (rng.randi() % 1000)
 			c.signer = "Dr. Ilse Varga" if not c.cert.begins_with("IM-7") else pick(["Dr. Ilsa Vargo", "Dr. I. Vargas", "Dr. Ilse Vargha"])
-			c.story = "I'm immune. It's all on the certificate."
+			c.story = "Immune po ako. Nasa certificate ang lahat."
 	if day >= 3 and kind in ["healthy", "odd"] and rng.randf() < 0.18:
 		c.cert = "IM-7%03d" % (rng.randi() % 1000); c.signer = "Dr. Ilse Varga"
 	if rng.randf() < 0.16 and kind in ["healthy", "odd", "early"]:
 		c.role = pick(ROLES.keys())
-		c.story += " I'm %s, if that helps." % ROLES[c.role][0]
+		c.story += " Kung makakatulong po, %s." % ROLES[c.role][3]
 	spec.marks = marks
 	c.spec = spec
-	c.greeting = pick(["Please, let us in. It's getting dark.", "I heard this place is safe.", "Don't shoot! I'm human.", "I have nowhere else to go.", "Open the gate. Please."])
+	c.greeting = pick(["Papasukin niyo po ako, dumidilim na.", "Sabi po nila safe dito.", "'Wag po kayong babaril! Tao po ako!", "Wala na po akong ibang mapupuntahan.", "Pakibuksan po ang gate. Please."])
 	return c
 
 func on_arrive() -> void:
@@ -254,7 +255,7 @@ func use_tool(t: String) -> void:
 			_log("[b]Arms[/b]\n" + case.arm)
 		"ask":
 			var v := open_panel("Question the survivor")
-			for q in [["Where did you come from?", case.story], ["Have you been bitten or scratched?", _answer_bite()], ["How do you feel?", "Sick... a bit dizzy." if case.spec.condition in ["infected", "fever"] else pick(["Hungry. Tired. Alive.", "Fine. Just cold."])]]:
+			for q in [["Saan po kayo galing?", case.story], ["Nakagat o nakalmot ba kayo?", _answer_bite()], ["Kumusta ang pakiramdam ninyo?", "Masama po... medyo nahihilo." if case.spec.condition in ["infected", "fever"] else pick(["Gutom at pagod, pero buhay pa.", "Okay lang po. Giniginaw lang."])]]:
 				v.add_child(UI.button(q[0], say.bind(q[1]), UI.NEUTRAL, Vector2(560, 68)))
 		"records":
 			Audio.play("paper")
@@ -282,15 +283,15 @@ func use_tool(t: String) -> void:
 
 func _answer_bite() -> String:
 	match case.kind:
-		"bitten", "forged": return pick(["No! Why would you ask that?", "No. Never. Not once."])
-		"early": return "Grabbed, maybe. Not bitten. I think."
-		"odd": return case.story if "dog" in case.story or "wire" in case.story else "No, neither."
-	return "No."
+		"bitten", "forged": return pick(["Hindi! Bakit niyo naman natanong 'yan?", "Hindi po. Never. Kahit isang beses."])
+		"early": return "Nahablot lang siguro. Hindi nakagat... yata."
+		"odd": return case.get("bite_answer", "Wala po, hindi ako nakagat o nakalmot.")
+	return "Hindi po."
 
 func judge(decision: String) -> Dictionary:
 	var s := _settlement()
 	if decision == "quarantine" and s.quarantine.size() >= beds():
-		say("There's no bed for me?")
+		say("Wala na bang kama para sa akin?")
 		panel_text("Quarantine full", "All %d beds are occupied. You must ALLOW or DENY." % beds())
 		return {}
 	var k: String = case.kind

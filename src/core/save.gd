@@ -82,11 +82,11 @@ func _defaults() -> Dictionary:
 		"history": [], "streak": 0, "best_streak": 0, "perfect": 0, "daily_wins": 0, "daily_won": "", "expert_pass": false, "hard_pass": false,
 		"cosmetics": {}, "equipped": {"uniform": "", "team": "", "sky": ""}, "dev": "",
 		"items": {"hint": 0, "pardon": 0}, "places": {}, "where": {}, "desk": {}, "rank_paid": 0, "ladder": 2, "game_rank_paid": {},
-		"settings": {"music": 0.6, "sfx": 0.9, "master": 0.9, "mute": false, "shadows": true, "graphics": "balanced", "difficulty": "normal"}}
+		"settings": {"music": 0.6, "sfx": 0.9, "master": 0.9, "mute": false, "shadows": true, "graphics": "balanced", "difficulty": "normal", "voices": true, "voice_roles": {}, "coach": true}, "guide": 2}
 
 func _merge(base: Dictionary, from: Dictionary) -> void:
 	for k in from:
-		if base.has(k) and base[k] is Dictionary and from[k] is Dictionary and not k in ["achievements", "upgrades", "resume", "cosmetics", "places", "where", "desk", "game_rank_paid"]:
+		if base.has(k) and base[k] is Dictionary and from[k] is Dictionary and not k in ["achievements", "upgrades", "resume", "cosmetics", "places", "where", "desk", "game_rank_paid", "voice_roles"]:
 			_merge(base[k], from[k])
 		elif not base.has(k) or typeof(base[k]) == typeof(from[k]) or (base[k] is int and from[k] is float):
 			base[k] = int(from[k]) if base.get(k) is int else from[k]
@@ -106,6 +106,10 @@ func load_data() -> void:
 	# saves from before ranks existed, or from the shorter ladder, start at their current rank, without back pay
 	if not loaded.has("rank_paid") or not loaded.has("ladder"):
 		data.rank_paid = Ranks.index_of(data.xp)
+	# saves made before the How to Play guides see each guide once
+	if not loaded.is_empty() and not loaded.has("guide"):
+		for g in GAMES:
+			data.games[g].tutorial = false
 	for g in GAMES:
 		if not data.game_rank_paid.has(g):
 			data.game_rank_paid[g] = Ranks.game_index(data.games[g].xp)

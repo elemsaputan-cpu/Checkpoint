@@ -76,12 +76,19 @@ jobs:
           "$GODOT" --headless --path "$PROJECT" --export-release Android build/CheckpointTheCollection.apk 2>&1 | tee export.log
           test -s "$PROJECT/build/CheckpointTheCollection.apk"
 
+      - name: Allow spoken voices on Android 11 and newer
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
+          python3 "$PROJECT/tools/add_tts_query.py" "$PROJECT/build/CheckpointTheCollection.apk" "$tools"
+
       - name: Verify APK
         run: |
           set -euo pipefail
           tools="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -n 1)"
           "$tools/apksigner" verify --verbose "$PROJECT/build/CheckpointTheCollection.apk"
           "$tools/aapt" dump badging "$PROJECT/build/CheckpointTheCollection.apk" | head -n 20
+          "$tools/aapt" dump xmltree "$PROJECT/build/CheckpointTheCollection.apk" AndroidManifest.xml | grep -q TTS_SERVICE
 
       - name: Upload APK
         uses: actions/upload-artifact@v7

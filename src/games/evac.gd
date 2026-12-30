@@ -2,11 +2,11 @@ extends "res://src/games/base_game.gd"
 ## Evacuation Officer: decide who boards the few vehicles leaving a disaster zone.
 
 const SCENARIOS := [
-	{"name": "Monsoon Flood", "zone": "RIVERSIDE", "hazard": "hypothermia", "sign": "Shivering, lips blue, soaked to the chest.", "amb": "amb_flood"},
-	{"name": "Earthquake", "zone": "OLDTOWN", "hazard": "crush injury", "sign": "Swollen, bruised arm — trapped under masonry for hours.", "amb": "amb_disaster"},
-	{"name": "Volcanic Eruption", "zone": "FOOTHILLS", "hazard": "ash inhalation", "sign": "Grey ash around the mouth, a wheezing cough.", "amb": "amb_fire"},
-	{"name": "Zombie Outbreak", "zone": "EASTFIELD", "hazard": "a bite", "sign": "A bite wound hidden under a sleeve.", "amb": "amb_zombie"},
-	{"name": "Chemical Release", "zone": "DOCKLANDS", "hazard": "contamination", "sign": "Burning rash and yellow residue on clothing.", "amb": "amb_disaster"},
+	{"name": "Monsoon Flood", "tl": "baha", "zone": "RIVERSIDE", "hazard": "hypothermia", "sign": "Shivering, lips blue, soaked to the chest.", "amb": "amb_flood"},
+	{"name": "Earthquake", "tl": "lindol", "zone": "OLDTOWN", "hazard": "crush injury", "sign": "Swollen, bruised arm — trapped under masonry for hours.", "amb": "amb_disaster"},
+	{"name": "Volcanic Eruption", "tl": "pagputok ng bulkan", "zone": "FOOTHILLS", "hazard": "ash inhalation", "sign": "Grey ash around the mouth, a wheezing cough.", "amb": "amb_fire"},
+	{"name": "Zombie Outbreak", "tl": "outbreak", "zone": "EASTFIELD", "hazard": "a bite", "sign": "A bite wound hidden under a sleeve.", "amb": "amb_zombie"},
+	{"name": "Chemical Release", "tl": "chemical leak", "zone": "DOCKLANDS", "hazard": "contamination", "sign": "Burning rash and yellow residue on clothing.", "amb": "amb_disaster"},
 ]
 
 var bus: Node3D
@@ -33,10 +33,9 @@ func rules(_d: int) -> String:
 		+ "• Others [b]BOARD[/b] only if at least [b]2 seats[/b] stay free afterwards, otherwise [b]HOLD[/b] them for a later vehicle.\n"
 		+ "• [b]Send Bus[/b] when it is full. Sending it nearly empty wastes fuel. You have a limited number of buses.")
 
-func tips() -> Array:
-	return [["Verify", "Open [b]Pass[/b] and the [b]List[/b]. [b]Check[/b] the household for injuries and hazards."],
-		["Seats", "The counter above the road shows free seats. Priority households first."],
-		["Departures", "[b]Send Bus[/b] to bring up the next vehicle. There are not many."]]
+func facts() -> Array:
+	var s := scenario()
+	return ["Today's zone: %s" % s.zone, "Danger sign (REFER): %s" % s.sign]
 
 func build_world() -> void:
 	spot = Vector3(0, 0, 0.1)
@@ -106,9 +105,9 @@ func build_world() -> void:
 
 func _new_bus(animated: bool) -> void:
 	bus = Scenery.bus(world, Color(0.75, 0.5, 0.06), "EVACUATION  •  %s" % Places.info(place).post)
-	bus.position = Vector3(-18.0 if animated else 1.2, 0, -4.6)
+	bus.position = Vector3(-18.0 if animated else 0.0, 0, -4.6)
 	if animated:
-		bus.create_tween().tween_property(bus, "position:x", 1.2, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+		bus.create_tween().tween_property(bus, "position:x", 0.0, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 
 func shift_start() -> void:
 	state.buses = int(R.get("buses", supply_of(3) + 1)) + (1 if perks() and Save.has("spare_bus") else 0)
@@ -177,7 +176,7 @@ func make_case(_i: int) -> Dictionary:
 					"hypothermia": spec.condition = "pale"
 					"ash inhalation": spec.mood = "ill"
 					_: spec.marks = [{"kind": "scratch", "where": "forearm"}]
-	c.greeting = pick(["Please, we have to get out.", "Is this the last bus?", "Here's our pass.", "The water — the street is gone.", "Take us, please. We're all here."])
+	c.greeting = pick(["Parang awa niyo na, kailangan na naming umalis.", "Ito na po ba ang last bus?", "Heto po ang evacuation pass namin.", "Grabe ang " + str(s.tl) + ", wala na ang bahay namin.", "Isakay niyo na po kami. Kumpleto kami."])
 	return c
 
 func arrive() -> void:
@@ -265,14 +264,14 @@ func use_tool(t: String) -> void:
 			panel_text("Household check", "%s\n\nPriority: %s" % [case.arm, {"": "none seen", "elderly": "[b]elderly member[/b]", "injured": "[b]injured[/b]", "medical": "[b]medical dependency[/b]"}[case.priority]])
 		"ask":
 			var v := open_panel("Question them")
-			for q in [["Where do you live?", "%s district." % case.zone.capitalize()], ["Is anyone hurt or unwell?", "No. We're fine. Just let us on." if case.hazard else ("Yes — please help us." if case.priority != "" else "No, thank God.")], ["How many of you are there?", "%d of us." % case.size]]:
+			for q in [["Saan po kayo nakatira?", "Sa %s district po." % case.zone.capitalize()], ["May injured o masama ba ang pakiramdam?", "Wala po, okay lang kami. Pasakayin niyo na kami." if case.hazard else ("Opo, tulungan niyo po kami." if case.priority != "" else "Wala naman po, salamat sa Diyos.")], ["Ilan po kayong lahat?", ["Ako lang po.", "Dalawa po kami.", "Tatlo po kami.", "Apat po kami."][case.size - 1]]]:
 				v.add_child(UI.button(q[0], say.bind(q[1]), UI.NEUTRAL, Vector2(560, 68)))
 		"send":
 			_send_bus()
 
 func judge(decision: String) -> Dictionary:
 	if decision == "board" and state.seats < case.size:
-		say("There's no room for all of us!")
+		say("Hala, hindi kami kasyang lahat!")
 		panel_text("Not enough seats", "%d seats free, %d people. Send the bus, or choose another option." % [state.seats, case.size])
 		return {}
 	var want: String
@@ -294,25 +293,21 @@ func judge(decision: String) -> Dictionary:
 		if case.hazard and decision == "board": r.penalty = 110
 	return r
 
+## Boarding households file in through the bus door one by one; the others leave together to the left.
 func depart(decision: String) -> void:
-	for h: Human in family:
-		h.mode = "walk"
-		var tw := h.create_tween()
-		if decision == "board":
-			h.rotation.y = PI
-			tw.tween_property(h, "position", Vector3(3.8, 0, -3.0), 1.7)
-			tw.tween_callback(func(): h.visible = false)
+	var people: Array = [subject] + family
+	var boarding := decision == "board"
+	people.sort_custom(func(a, b): return a.position.x > b.position.x if boarding else a.position.x < b.position.x)
+	var last: Tween = null
+	for k in people.size():
+		var h: Human = people[k]
+		if boarding:
+			last = walk_route(h, [Vector3(1.6, 0, -2.0), Vector3(2.6, 0, -2.7), Vector3(2.6, 0, -3.3)], 2.6, k * 0.3)
+			last.tween_callback(h.hide)
 		else:
-			h.rotation.y = -PI / 2
-			tw.tween_property(h, "position", h.position + Vector3(-3.6, 0, 0), 1.8)
-	if decision == "board":
-		subject.mode = "walk"
-		var tw := subject.create_tween()
-		tw.tween_property(subject, "rotation:y", 2.3, 0.3)
-		tw.tween_property(subject, "position", Vector3(3.8, 0, -3.0), 1.6)
-		tw.tween_callback(next_case)
-	else:
-		super(decision)
+			last = walk_route(h, [Vector3(h.position.x - 0.5, 0, -0.5), Vector3(-6.0, 0, -0.6)], 2.6, k * 0.12)
+	last.tween_callback(next_case)
+	_footsteps(5)
 
 func _process(dt: float) -> void:
 	super(dt)

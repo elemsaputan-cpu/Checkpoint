@@ -355,6 +355,86 @@ func update_tests() -> void:
 	main.screen.go_back()
 	check(main.screen.modal == null, "place picker closes")
 
+func v140_tests() -> void:
+	var RK: GDScript = load("res://src/core/ranks.gd")
+	var GD: GDScript = load("res://src/core/guide.gd")
+	var VO: GDScript = load("res://src/core/voice.gd")
+	print("rank names")
+	var names: Array = RK.LADDER.map(func(r): return r[1])
+	check(names.filter(func(n): return "Sergeant" in n).size() == 4, "only four sergeant ranks")
+	check(names[27] == "General" and names[28] == "Marshal" and names[29] == "Supreme Commander", "top of the ladder")
+	check(not "General of the Army" in names, "no service-specific top rank")
+	var seen := {}
+	for n in names: seen[n] = true
+	check(seen.size() == 30, "rank names are unique")
+
+	print("guides")
+	sv.reset()
+	for id in main.REGISTRY:
+		var info: Dictionary = GD.info(id)
+		check(info.goal != "" and not info.steps.is_empty() and not info.decide.is_empty(), id + " has a guide")
+		if id == "night": continue
+		var g: Node = await start(id, 12)
+		await until(func(): return g.phase == "inspect")
+		var tool_ids: Array = g.tools().map(func(t): return t[0])
+		for st in info.steps:
+			check(st[0] == "" or st[0] in tool_ids, "%s guide step names a real tool: %s" % [id, st[0]])
+		var decisions: Array = g.decisions().map(func(d): return d[0])
+		for d in info.decide:
+			check(d[0] in decisions, "%s guide names a real decision: %s" % [id, d[0]])
+		for d in decisions:
+			check(info.decide.any(func(x): return x[0] == d), "%s explains decision %s" % [id, d])
+		sv.data.games[id].resume = {}
+	var sup: Node = await start("supply", 4)
+	await until(func(): return sup.phase == "inspect")
+	sup.use_tool("labels")
+	await process_frame
+	check(sup.panel_body != null and sup.panel_body.find_children("*", "Button", true, false).size() >= 1, "all labels can be listed")
+	sv.data.games.supply.resume = {}
+
+	print("people walk out after a decision")
+	for id in ["border", "evac", "checkpoint", "prison"]:
+		var g: Node = await start(id, 4)
+		await until(func(): return g.phase == "inspect")
+		var who: Node3D = g.subject
+		var from: Vector3 = who.global_position
+		g.decide(truth(id, g))
+		await until(func(): return g.overlay != null)
+		g._leave(truth(id, g))
+		await process_frame
+		await process_frame
+		check(is_instance_valid(who) and who.global_position.distance_to(from) < 1.5, id + " does not jump away at once")
+		sv.data.games[id].resume = {}
+
+	print("voices")
+	check(VO.is_filipino("fil-PH") and VO.is_filipino("tl_PH") and not VO.is_filipino("en-US"), "Filipino voices only")
+	check(VO.profile({"male": true, "seed": 3}, [], {}).is_empty(), "no voice, no speech")
+	var a: Dictionary = VO.profile({"male": true, "age": 0.3, "seed": 11}, ["v1", "v2", "v3"], {})
+	check(a == VO.profile({"male": true, "age": 0.3, "seed": 11}, ["v1", "v2", "v3"], {}), "a person keeps one voice")
+	var different := {}
+	for i in 40: different[str(VO.profile({"male": i % 2 == 0, "age": (i % 5) * 0.2, "seed": i * 977}, ["v1", "v2"], {}))] = true
+	check(different.size() > 10, "voices vary between people")
+	check(VO.profile({"male": false, "seed": 5}, ["v1", "v2"], {"v2": "women", "v1": "men"}).voice == "v2", "assigned voices are respected")
+	check(VO.profile({"male": true, "seed": 5}, ["v1"], {"v1": "off"}).is_empty(), "a voice can be switched off")
+	check(VO.clean("“Opo.”  (+5)") == "Opo.", "only the line is read aloud")
+
+	print("update from the previous version")
+	var old := {"xp": 40000, "credits": 1234, "name": "Jhoms", "rank_paid": RK.index_of(40000), "ladder": 2,
+		"games": {"supply": {"day": 6, "tutorial": true, "xp": 900}}, "settings": {"sfx": 0.5, "difficulty": "hard"}}
+	var f := FileAccess.open("user://save.json", FileAccess.WRITE)
+	f.store_string(JSON.stringify(old)); f.close()
+	DirAccess.remove_absolute("user://save.json.bak")
+	sv.load_data()
+	check(sv.data.xp == 40000 and sv.data.credits == 1234 and sv.data.name == "Jhoms", "progress is kept")
+	check(sv.data.games.supply.day == 6 and sv.data.settings.difficulty == "hard", "days and settings are kept")
+	check(sv.data.settings.voices and sv.data.settings.coach, "new settings start on")
+	check(not sv.data.games.supply.tutorial, "new instructions are shown once")
+	check(sv.check_ranks().is_empty(), "renamed ranks pay no extra bonus")
+	sv.reset()
+	sv.data.xp = 500
+	sv.save()
+	sv.save()
+
 func _run() -> void:
 	sv = root.get_node("Save")
 	DirAccess.remove_absolute("user://save.json")
@@ -460,6 +540,7 @@ func _run() -> void:
 
 	var keep: String = JSON.stringify(sv.data)
 	await update_tests()
+	await v140_tests()
 	sv.data = JSON.parse_string(keep)
 
 	print("progression, shop, settings, persistence")

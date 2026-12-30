@@ -16,6 +16,7 @@ var xray_on := false
 var uv_on := false
 var scale_label: Label3D
 var alert_label: Label3D
+var barrier_arm: Node3D
 
 func title() -> String: return "Border Patrol"
 
@@ -28,10 +29,10 @@ func rules(d: int) -> String:
 	if d >= 5: t += "• Every person must be on the passenger list. Plates on the [b]watch list[/b] must be refused.\n• Watch list today: [color=#ff8a80]%s[/color]\n" % ", ".join(PackedStringArray(watchlist()))
 	return t + "\nSecondary inspection reveals everything, but only a few times per shift."
 
-func tips() -> Array:
-	return [["The vehicle", "Read the [b]Papers[/b], then run the plate through the [b]Database[/b]. Drag to look around the vehicle, pinch to zoom."],
-		["Cargo", "[b]Open Cargo[/b] shows the load. Later you get the weighbridge, sniffer dog and X-ray."],
-		["Decide", "[b]CLEAR[/b] honest traffic and [b]REFUSE[/b] violations. Use [b]Secondary[/b] sparingly when in doubt."]]
+func facts() -> Array:
+	var out := ["Today: %s" % date(today())]
+	if day >= 5: out.append("Watch list: %s" % ", ".join(PackedStringArray(watchlist())))
+	return out
 
 func case_count(d: int) -> int: return mini(4 + d, 10)
 
@@ -66,14 +67,17 @@ func build_world() -> void:
 		Scenery.box(world, Vector3(1.4, 0.06, 0.3), Vector3(x, 4.45, -3.0), Mats.flat(Color(1, 0.96, 0.85), 0.3, 0.0, 2.0))
 		Scenery.omni(world, Vector3(x, 4.0, -1.8), Color(1.0, 0.94, 0.82), 0.7 if day % 4 == 0 else 0.3, 7.0)
 	# booth
-	var booth := Vector3(-5.2, 0, -2.0)
+	var booth := Vector3(-6.4, 0, -3.7)   # clear of the lane
 	Scenery.box(world, Vector3(1.9, 1.05, 1.7), booth + Vector3(0, 0.52, 0), Mats.pbr("plaster", Color(0.45, 0.55, 0.68), 0.8))
 	Scenery.box(world, Vector3(1.75, 1.05, 1.55), booth + Vector3(0, 1.6, 0), Mats.glass(Color(0.5, 0.7, 0.85, 0.28)))
 	Scenery.box(world, Vector3(2.15, 0.16, 1.95), booth + Vector3(0, 2.2, 0), steel)
-	# raised barrier arm
+	# barrier arm: stays down until a vehicle is cleared
 	Scenery.box(world, Vector3(0.35, 1.1, 0.35), Vector3(5.6, 0.55, 0.8), yellow)
+	barrier_arm = Node3D.new()
+	barrier_arm.position = Vector3(5.6, 1.1, 0.8)
+	world.add_child(barrier_arm)
 	for i in 8:
-		Scenery.box(world, Vector3(0.45, 0.1, 0.07), Vector3(5.6, 1.1, 0.55 - i * 0.45), Mats.flat(Color(0.75, 0.08, 0.05) if i % 2 == 0 else Color.WHITE, 0.5))
+		Scenery.box(barrier_arm, Vector3(0.07, 0.1, 0.45), Vector3(0, 0, -0.25 - i * 0.45), Mats.flat(Color(0.75, 0.08, 0.05) if i % 2 == 0 else Color.WHITE, 0.5))
 	Scenery.barrier_line(world, Vector3(-9.0, 0, -4.9), 10)
 	Scenery.fence(world, Vector3(0, 0, -7.0), 24.0)
 	Places.backdrop(world, place, -9.5)
@@ -87,7 +91,7 @@ func build_world() -> void:
 		Scenery.box(world, Vector3(0.34, 0.03, 0.34), cone + Vector3(0, 0.015, 0), Mats.flat(Color(0.05, 0.05, 0.05)))
 	var r := RandomNumberGenerator.new()
 	r.seed = day * 5
-	for e in [[Vector3(-4.0, 0, -0.9), "guard", 0.8], [Vector3(4.8, 0, -2.6), "police", -0.6]]:
+	for e in [[Vector3(-4.0, 0, -3.1), "guard", 0.8], [Vector3(4.8, 0, -3.4), "police", -0.6]]:
 		var h := Human.create(Human.staff_spec(r, e[1]))
 		h.position = e[0]
 		h.rotation.y = e[2]
@@ -192,7 +196,7 @@ func make_case(i: int) -> Dictionary:
 		c.spec = spec.duplicate(true)
 		c.spec.mood = "nervous"
 	c.alert = day >= 2 and rng.randf() < 0.14
-	c.greeting = pick(["Evening. Just passing through.", "Here you go. Can we make it quick?", "Delivery for the capital.", "We're visiting relatives.", "Is there a problem, officer?"])
+	c.greeting = pick(["Good evening po. Dadaan lang kami.", "Heto po, sir. Pwede po bang pakibilisan?", "May delivery po ako papuntang city.", "Dadalaw lang po kami sa mga kamag-anak.", "May problema po ba, officer?"])
 	return c
 
 func arrive() -> void:
@@ -204,6 +208,7 @@ func arrive() -> void:
 	var L: float = vehicle.get_meta("length")
 	var x := 2.3 if case.kind == "truck" else 1.7
 	_build_cargo()
+	barrier_arm.create_tween().tween_property(barrier_arm, "rotation:x", 0.0, 0.6)
 	subject.visible = false
 	Audio.play("engine")
 	var tw := vehicle.create_tween()
@@ -222,10 +227,18 @@ func arrive() -> void:
 			var s := Human.random_spec(rng)
 			var h := Human.create(s)
 			world.add_child(h)
-			h.position = Vector3(-2.2 - p * 0.75, 0, -0.25 + p * 0.1)
-			h.rotation.y = 0.45
+			h.position = _door(p + 1)
 			Scenery.blob(h, Vector3.ZERO, Vector2(0.8, 0.7))
+			walk_route(h, [Vector3(-2.2 - p * 0.75, 0, -0.2 + p * 0.1)], 1.9, p * 0.25).tween_callback(func():
+				h.mode = "idle"
+				h.create_tween().tween_property(h, "rotation:y", 0.45, 0.25))
 			extras.append(h))
+
+## Where someone steps in or out of the vehicle: 0 is the driver's door, 1+ the passengers'.
+func _door(seat: int) -> Vector3:
+	var length: float = vehicle.get_meta("length")
+	var along := length * 0.24 if seat == 0 else -length * 0.04 - (seat - 1) * 0.6
+	return Vector3(vehicle.position.x + along, 0, -0.3)
 
 func _clear_vehicle() -> void:
 	if vehicle: vehicle.queue_free(); vehicle = null
@@ -308,7 +321,7 @@ func on_arrive() -> void:
 	if case.alert:
 		Audio.play("alarm")
 		alert_label.text = "SECURITY ALERT — CHECK ALL VEHICLES"
-		say("What's that siren about?")
+		say("Ano po 'yung siren na 'yun?")
 	dog.position = Vector3(-3.2, 0, -0.2)
 
 func on_tap(at: Vector2) -> void:
@@ -341,10 +354,11 @@ func use_tool(t: String) -> void:
 		"ask":
 			var v := open_panel("Question the driver")
 			var shifty: bool = case.spec.get("mood", "") == "nervous"
-			for q in [["What are you carrying?", "Just %s. Like it says." % case.goods if not shifty else "%s. I think. I didn't load it myself." % case.goods.capitalize()],
-					["Where are you headed?", pick(["The capital, then home.", "Depot on Canal Road.", "My sister's place."]) if not shifty else "North... I mean south. The city."],
-					["Anyone else travelling with you?", "%s." % ["Nobody", "One passenger", "Two passengers"][case.listed] if not case.stowaway else "No. Why? Nobody."],
-					["Is this your vehicle?", "Yes, registered to me." if not shifty else "It's... a friend's. But the papers are in my name."]]:
+			var load_name: String = {"furniture": "mga furniture", "machine parts": "piyesa ng makina", "textiles": "mga tela", "tinned food": "de-lata", "ceramics": "mga ceramics", "electronics": "electronics"}[case.goods]
+			for q in [["Ano po ang karga ninyo?", "%s lang po, gaya ng nasa manifest." % load_name.capitalize() if not shifty else "%s... yata. Hindi po ako ang nag-load, eh." % load_name.capitalize()],
+					["Saan po ang punta ninyo?", pick(["Sa city po, tapos uwi na.", "Sa depot po sa Canal Road.", "Sa bahay ng kapatid ko."]) if not shifty else "Sa north... ay, south pala. Sa city."],
+					["May kasama po ba kayo?", "%s" % ["Wala po, mag-isa lang ako.", "Isa lang po ang pasahero ko.", "Dalawa po ang kasama ko."][case.listed] if not case.stowaway else "Wala po. Bakit? Wala talaga."],
+					["Sa inyo po ba ang sasakyan na ito?", "Opo, sa akin po naka-register." if not shifty else "Ah... sa kaibigan ko. Pero nasa pangalan ko ang papeles."]]:
 				v.add_child(UI.button(q[0], say.bind(q[1]), UI.NEUTRAL, Vector2(560, 68)))
 		"db":
 			Audio.play("beep")
@@ -425,14 +439,26 @@ func on_leave(decision: String) -> void:
 		door.create_tween().tween_property(door, "rotation:z", 0.0, 0.5)
 	dog.create_tween().tween_property(dog, "position", Vector3(-3.2, 0, -0.2), 0.8)
 
+## Everyone walks back and gets in before the vehicle moves: cleared traffic drives on
+## through the raised barrier, refused traffic reverses back the way it came.
 func depart(decision: String) -> void:
-	subject.visible = false
-	for h in extras:
-		h.visible = false
-	Audio.play("engine")
+	var wait := 0.0
+	var riders: Array = [subject] + extras
+	for seat in riders.size():
+		var h: Human = riders[seat]
+		var delay: float = 0.0 if seat == 0 else 0.15 * seat
+		var door := _door(seat)
+		wait = maxf(wait, delay + h.position.distance_to(door) / 2.4)
+		walk_route(h, [door], 2.4, delay).tween_callback(h.hide)
+	_footsteps(4)
 	var tw := vehicle.create_tween()
-	tw.tween_interval(0.5)
-	tw.tween_property(vehicle, "position:x", 16.0 if decision == "clear" else -16.0, 1.8).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_interval(wait + 0.2)
+	tw.tween_callback(Audio.play.bind("engine"))
+	if decision == "clear":
+		tw.tween_property(barrier_arm, "rotation:x", 1.45, 0.55)
+	else:
+		tw.tween_interval(0.2)
+	tw.tween_property(vehicle, "position:x", 17.0 if decision == "clear" else -17.0, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(next_case)
 
 func failure() -> String:

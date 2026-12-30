@@ -1,6 +1,6 @@
 # CHECKPOINT: THE COLLECTION
 
-Offline Android game with eight 3D inspection, surveillance and survival mini-games. Godot 4.7.2, GL Compatibility renderer. Version 1.3.0.
+Offline Android game with eight 3D inspection, surveillance and survival mini-games. Godot 4.7.2, GL Compatibility renderer. Version 1.4.0.
 
 | Mini-game | What you do | Decisions |
 |---|---|---|
@@ -15,6 +15,8 @@ Offline Android game with eight 3D inspection, surveillance and survival mini-ga
 
 Places: seven Philippine-inspired locations included and four more to unlock; choose one per mini-game.
 Ranks: a 30-rank career ladder with insignia, plus a title in each mini-game.
+Dialogue: Taglish. Instructions and buttons: English.
+Help: a YOUR TASK checklist during shifts, a HELP screen for every button and hints after a wrong call.
 Shop: equipment, one-use supplies, places, desk decorations, uniforms, teams and skies.
 
 Shared: player level, per-game levels, credits, equipment, cosmetics, achievements, records, history, daily missions,
@@ -34,6 +36,12 @@ Files with the same names are replaced. GitHub accepts at most 100 files at a ti
 Copy the APK to the phone, open it, and allow "install unknown apps" when asked. Android 7.0 (API 24) or newer, ARM phones.
 Install over the old version (do not uninstall it first) to keep your saved progress.
 
+## Spoken voices
+Lines are read by the phone's own Filipino text-to-speech voices; nothing is recorded or downloaded by the game.
+If Settings in the game says no Filipino voice was found: in the phone's Settings search for "Text-to-speech",
+open the Google speech engine's settings, install the Filipino voice data, then restart the game.
+`tools/add_tts_query.py` adds the manifest entry Android 11+ needs for this; the workflow runs it after the export.
+
 ## Graphics and heat
 Settings > Graphics offers Battery saver (720 lines, 30 fps), Balanced (900 lines, up to 60 fps) and Sharp (full resolution).
 3D MSAA is deliberately off: Godot 4.7 has open reports of a memory leak with it on Android phones with Mali graphics
@@ -48,7 +56,7 @@ install over older ones and keep saved progress. Create a private key before any
 | Path | Contents |
 |---|---|
 | `src/main.gd`, `src/menu.gd` | screen manager, mini-game registry, menus |
-| `src/core/` | places, ranks, save/profile, modes and difficulty, audio, UI, touch scrolling, 3D humans, scenery, documents |
+| `src/core/` | places, ranks, guides, voices, save/profile, modes and difficulty, audio, UI, touch scrolling, 3D humans, scenery, documents |
 | `src/games/base_game.gd` | shared shift framework (arrivals, scoring, pause, resume, results) |
 | `src/games/*.gd` | the eight mini-games |
 | `assets/` | human data, textures, audio |

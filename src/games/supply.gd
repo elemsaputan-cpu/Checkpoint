@@ -9,6 +9,9 @@ const GOODS := {
 }
 const NEED := {"food": 4, "medicine": 3, "parts": 2}
 
+const STORES_BIN := Vector3(1.53, 0.855, 0.2)
+const RETURN_BIN := Vector3(-0.66, 0.855, 0.2)
+
 var truck: Node3D
 var goods: Array = []
 var selected := -1
@@ -30,10 +33,10 @@ func rules(d: int) -> String:
 	if d >= 4: t += "• [color=#ff8a80]Recalled batch today: %s. Reject it.[/color]\n" % recall()
 	return t + "\nStock runs down with every delivery. If food, medicine or parts run out, the settlement is lost — so do not reject good supplies."
 
-func tips() -> Array:
-	return [["The load", "Read the [b]Manifest[/b], then tap [b]Count[/b] and compare. Tap any item on the table (or [b]Next Item[/b]) to read its label."],
-		["Equipment", "The [b]Scanner[/b] finds spoilage. [b]Lab Test[/b] kits are limited."],
-		["Decide", "[b]ACCEPT[/b] a sound delivery into stores, or [b]REJECT[/b] it."]]
+func facts() -> Array:
+	var out := ["Today: %s" % date(today())]
+	if day >= 4: out.append("Recalled batch: %s" % recall())
+	return out
 
 func build_world() -> void:
 	spot = Vector3(-1.35, 0, -0.5)
@@ -81,7 +84,11 @@ func build_world() -> void:
 	Scenery.person(world, Human.staff_spec(r, "guard"), Vector3(3.2, 0, -1.9), -0.5)
 	var worker := Human.staff_spec(r, "guard")
 	worker.outfit.shirt_rgb = Color(0.3, 0.32, 0.36)
-	Scenery.person(world, worker, Vector3(-4.4, 0, -1.9), 0.8)
+	Scenery.person(world, worker, Vector3(-4.4, 0, -2.7), 0.8)
+	# trays at both ends of the table: the goods hop into one when you decide
+	for tray in [[STORES_BIN, "STORES", Color(0.12, 0.55, 0.24)], [RETURN_BIN, "RETURN", Color(0.72, 0.13, 0.08)]]:
+		Scenery.box(world, Vector3(0.26, 0.09, 0.7), tray[0] + Vector3(0, 0.045, 0), Mats.flat(tray[2], 0.6))
+		Scenery.text(world, tray[1], tray[0] + Vector3(0, 0.05, 0.37), 0.065, Color.WHITE)
 	marker = Scenery.box(world, Vector3(0.24, 0.004, 0.24), Vector3(0, -1, 0), Mats.flat(Color(1.0, 0.8, 0.1, 0.55), 0.4, 0.0, 1.0))
 
 func _stock() -> Dictionary:
@@ -108,7 +115,7 @@ func status_text() -> String:
 	return "Food %d  Med %d  Parts %d  Errors %d/%d" % [s.food, s.medicine, s.parts, mistakes, lives()]
 
 func tools() -> Array:
-	var t := [["manifest", "Manifest"], ["count", "Count"], ["item", "Next Item"], ["ask", "Driver"], ["supplier", "Supplier"], ["stores", "Stores"]]
+	var t := [["manifest", "Manifest"], ["count", "Count"], ["labels", "All Labels"], ["item", "Next Item"], ["ask", "Driver"], ["supplier", "Supplier"], ["stores", "Stores"]]
 	if day >= 2: t.append(["scanner", "Scanner"])
 	if day >= 3:
 		t.append(["lab", "Lab Test (%d)" % state.get("tests", 0)])
@@ -161,7 +168,7 @@ func make_case(i: int) -> Dictionary:
 			"recall":
 				for it in c.items: it.batch = recall()
 				c.violations.append("The batch %s has been recalled." % recall())
-	c.greeting = pick(["Delivery for the depot.", "Sign here, I've got three more stops.", "Fresh load. Well, mostly.", "Roads were bad. It's all there, I think.", "Morning. Where do you want it?"])
+	c.greeting = pick(["Delivery po para sa depot.", "Pakipirma na lang po, may tatlo pa akong stop.", "Bagong dating po. Halos lahat fresh.", "Ang sama ng daan, pero kumpleto 'yan... yata.", "Good morning! Saan ko po ilalagay?"])
 	return c
 
 func arrive() -> void:
@@ -173,12 +180,12 @@ func arrive() -> void:
 	Audio.play("engine")
 	var tw := truck.create_tween()
 	tw.tween_property(truck, "position:x", 1.0, 2.0).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	subject.position = spot + Vector3(-2.6, 0, -1.0)
+	subject.position = spot + Vector3(-4.3, 0, -0.2)
 	subject.rotation.y = PI / 2
 	subject.mode = "walk"
 	var w := subject.create_tween()
-	w.tween_interval(0.8)
-	w.tween_property(subject, "position", spot, 1.8)
+	w.tween_interval(0.4)
+	w.tween_property(subject, "position", spot, 2.3)
 	w.tween_callback(func(): subject.mode = "idle")
 	w.tween_property(subject, "rotation:y", 0.25, 0.3)
 	w.tween_callback(arrived)
@@ -242,7 +249,24 @@ func _inspect(k: int) -> void:
 	marker.position = _item_pos(k) + Vector3(0, 0.002, 0)
 	look_at_part("custom", _item_pos(k) + Vector3(0, 0.1, 0), 1.3)
 	_want_pitch = 0.45
-	panel_text("Item %d" % (k + 1), "[b]Product:[/b] %s\n[b]Batch:[/b] %s\n[b]Expires:[/b] %s\n[b]Hologram:[/b] %s\n\nTurn the view by dragging. Look for damage or growth." % [it.label, it.batch, date(it.expiry), ("present" if it.holo else "[color=#ff8a80]none[/color]") if case.kind == "medicine" else "not applicable"])
+	panel_text("Item %d" % (k + 1), "[b]Product:[/b] %s\n[b]Batch:[/b] %s\n[b]Expires:[/b] %s\n[b]Hologram:[/b] %s\n\nToday is %s. Drag to turn the view." % [it.label, it.batch, date(it.expiry), ("present" if it.holo else "none") if case.kind == "medicine" else "not needed", date(today())])
+	panel_body.add_child(UI.button("‹  All labels", _show_labels, UI.NEUTRAL, Vector2(560, 60)))
+
+## Every label in one list, so nothing has to be memorised. Spotting the problem is the job.
+func _show_labels() -> void:
+	look_at_part("body")
+	var v := open_panel("All labels")
+	var head := "Today: [b]%s[/b]    Manifest goods: [b]%s[/b]" % [date(today()), case.product]
+	if day >= 4: head += "\nRecalled batch: [b]%s[/b]" % recall()
+	v.add_child(UI.rich(head + "\nTap an item to look at it closely."))
+	for k in case.items.size():
+		var it: Dictionary = case.items[k]
+		var line := "%d. %s\n    expires %s   %s" % [k + 1, it.label, date(it.expiry), it.batch]
+		if case.kind == "medicine":
+			line += "   hologram: %s" % ("yes" if it.holo else "none")
+		var b := UI.button(line, _inspect.bind(k), UI.NEUTRAL, Vector2(580, 66), 19)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		v.add_child(b)
 
 func on_tap(at: Vector2) -> void:
 	var best := -1
@@ -268,13 +292,15 @@ func use_tool(t: String) -> void:
 			close_panel()
 			look_at_part("custom", Vector3(0.4, 0.9, 0.2), 3.0)
 			_want_pitch = 0.9
-			panel_text("Count", "Units on the table: [b]%d[/b]" % case.items.size())
+			panel_text("Count", "Units on the table: [b]%d[/b]\n\nCompare this with the [b]Quantity[/b] on the Manifest. If they are different, REJECT." % case.items.size())
+		"labels":
+			_show_labels()
 		"item":
 			_inspect((selected + 1) % case.items.size())
 		"ask":
 			var v := open_panel("Question the driver")
 			var bad: bool = not case.violations.is_empty()
-			for q in [["Is the load complete?", "Should be. I didn't count it myself."], ["Where was it stored?", "A cold depot, mostly." if not bad else "A shed by the river... it's fine."], ["Any trouble on the road?", pick(["A flat tyre.", "Nothing at all.", "A detour past the marsh."])]]:
+			for q in [["Kumpleto po ba ang delivery?", "Dapat po. Hindi ko na rin binilang, eh."], ["Saan po ito naka-store?", "Sa cold storage po, most of the time." if not bad else "Sa bodega sa tabi ng ilog... okay naman 'yun."], ["May problema po ba sa biyahe?", pick(["Na-flat po ako ng isang gulong.", "Wala naman po, smooth lang.", "Nag-detour ako sa may latian."])]]:
 				v.add_child(UI.button(q[0], say.bind(q[1]), UI.NEUTRAL, Vector2(560, 68)))
 		"supplier":
 			panel_text("Supplier record", "[b]%s[/b]\nReliability: [b]%d%%[/b]\nDeliveries from less reliable suppliers deserve a closer look." % [SUPPLIERS[case.supplier], _stock().rel[case.supplier]])
@@ -331,19 +357,23 @@ func judge(decision: String) -> Dictionary:
 	r.note = note
 	return r
 
+## Goods hop into the stores or return bin, then the driver walks out and the truck leaves.
 func depart(decision: String) -> void:
+	var bin := (STORES_BIN if decision == "accept" else RETURN_BIN) + Vector3(0, 0.08, 0)
 	for k in goods.size():
 		var n: Node3D = goods[k]
-		var to := n.position + (Vector3(-3.6 - k * 0.05, 0, -2.4) if decision == "accept" else Vector3(1.0, 0, -5.5))
-		n.create_tween().tween_property(n, "position", to, 1.1).set_delay(k * 0.03)
+		var from := n.position
+		var tw := n.create_tween()
+		tw.tween_interval(k * 0.05)
+		tw.tween_method(func(t: float): n.position = from.lerp(bin, t) + Vector3(0, sin(t * PI) * 0.45, 0), 0.0, 1.0, 0.45)
+		tw.tween_callback(n.hide)
 	marker.position.y = -1
-	subject.mode = "walk"
-	var tw := subject.create_tween()
-	tw.tween_property(subject, "rotation:y", -PI / 2, 0.3)
-	tw.tween_property(subject, "position", spot + Vector3(-3.4, 0, -1.2), 1.5)
-	tw.tween_callback(next_case)
+	var leave := walk_route(subject, [Vector3(-5.6, 0, 0.0)], 2.4, goods.size() * 0.05 + 0.2)
+	leave.tween_callback(next_case)
 	Audio.play("engine")
-	truck.create_tween().tween_property(truck, "position:x", 18.0, 1.7).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	var drive := truck.create_tween()
+	drive.tween_interval(0.9)
+	drive.tween_property(truck, "position:x", 19.0, 1.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 
 func failure() -> String:
 	var s := _stock()

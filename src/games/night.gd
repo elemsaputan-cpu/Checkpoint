@@ -20,6 +20,8 @@ var power_out := false
 var breaker := 0.0
 var guard_busy := 0.0
 var fov_now := 55.0
+const GUARD_ARRIVES := 2.2     # seconds for the patrol to reach the spot
+const ESCORT_SPEED := 2.4
 var overlay_fx: ColorRect
 var feed_label: Label
 var stamp_label: Label
@@ -46,10 +48,10 @@ func rules(_d: int) -> String:
 		t += "• Impostors wear stolen guard uniforms: check the [b]armband colour[/b] (zoom in).\n• Some sensors are faulty. Check cameras that are not blinking.\n"
 	return t + "\nA missed intruder or a false alarm counts as a mistake."
 
-func tips() -> Array:
-	return [["Cameras", "Tap a camera name to switch, or [b]Wall[/b] to see all six at once and tap a screen."],
-		["Seeing in the dark", "[b]Night Vision[/b], [b]Floodlight[/b] and [b]Torch[/b] help. Pinch to zoom, drag to pan."],
-		["Respond", "While an event is on screen, choose [b]INTRUDER[/b] or [b]ALL CLEAR[/b]. The guard needs a moment between calls."]]
+func facts() -> Array:
+	return ["Tonight's armband: %s" % armband().to_upper()]
+
+func coach_top() -> float: return 148.0
 
 # ------------------------------------------------------------ world
 
@@ -213,6 +215,7 @@ func _bar() -> void:
 	_hq_button(Vector2(96, 56), 19)
 	for d in decisions():
 		decision_row.add_child(UI.button(d[1], decide.bind(d[0]), d[2], Vector2(170, 68), 24))
+	_build_coach()
 
 func tools() -> Array:
 	return [["wall", "Wall"], ["nv", "Night Vision"], ["flood", "Floodlight"], ["torch", "Torch"], ["breaker", "Breaker"]]
@@ -405,36 +408,39 @@ func decide(decision: String) -> void:
 	if phase != "inspect" or power_out or overlay != null:
 		return
 	if decision == "intruder" and guard_busy > 0.0:
-		say("Guard: still on the last call — %d seconds." % ceili(guard_busy))
+		say("Guard: Sandali lang, may inaasikaso pa ako. %d seconds." % ceili(guard_busy))
 		return
 	var i := _active_on(feed)
 	if i < 0:
 		if decision == "clear":
-			say("Nothing on this camera to clear.")
+			say("Guard: Wala namang tao sa camera na 'yan.")
 			return
-		_score(false, -60, "False alarm: nothing was there.", false)
+		_score(false, -60, "Guard: False alarm, wala namang tao rito.", false)
 		guard_busy = 8.0 * _guard_speed()
 		return
 	var e: Dictionary = events[i]
 	var bad: bool = e.kind in INTRUDERS
 	var good := (decision == "intruder") == bad
-	var what: String = {"climber": "Someone was climbing the fence.", "prowler": "A masked prowler.", "loiter": "A masked stranger at a door.", "impostor": "An impostor: wrong armband.",
-		"patrol": "Our own patrol guard.", "resident": "A resident heading home.", "dog": "A stray dog.", "tarp": "A loose tarp in the wind."}[e.kind]
+	var what: String = {"climber": "May umaakyat sa bakod!", "prowler": "May naka-mask na gumagapang sa dilim.", "loiter": "May naka-mask na nakatambay sa pinto.", "impostor": "Impostor! Mali ang armband niya.",
+		"patrol": "Kasamahan nating guard pala.", "resident": "Residente lang na pauwi.", "dog": "Asong gala lang pala.", "tarp": "Trapal lang pala na nililipad ng hangin."}[e.kind]
+	var how := ""
 	if decision == "intruder":
 		guard_busy = 7.0 * _guard_speed()
-		_guard_response(e.cam)
+		how = "caught" if bad else "checked"
+		_guard_response(e.cam, actors[i].position, how == "caught")
 	var age: float = state.clock - e.start
-	_resolve(i)
-	_score(good, 100 + int(clampf(50.0 - age * 3.0, 0, 50)) if good else -80, what if good else "Wrong call. " + what, good and bad)
+	_resolve(i, how)
+	_score(good, 100 + int(clampf(50.0 - age * 3.0, 0, 50)) if good else -80, what if good else "Mali ang tawag natin. " + what, good and bad)
 
 func _guard_speed() -> float:
 	return 0.5 if Save.has("guardradio") else 1.0
 
-func _guard_response(cam_i: int) -> void:
+func _guard_response(cam_i: int, target: Vector3, escort: bool) -> void:
 	var r := RandomNumberGenerator.new()
 	r.seed = day
-	var g := Scenery.person(world, Human.staff_spec(r, "soldier"), _origin(cam_i) + Vector3(5.5, 0, -0.5), -PI / 2)
-	g.mode = "walk"
+	var o := _origin(cam_i)
+	var start := o + Vector3(8.0, 0, -0.8)
+	var g := Scenery.person(world, Human.staff_spec(r, "soldier"), start, -PI / 2)
 	var torch := SpotLight3D.new()
 	torch.position = Vector3(0.2, 1.3, 0.3)
 	torch.rotation = Vector3(-0.2, PI, 0)
@@ -442,18 +448,52 @@ func _guard_response(cam_i: int) -> void:
 	torch.spot_angle = 22.0
 	torch.light_energy = 6.0
 	g.add_child(torch)
-	var tw := g.create_tween()
-	tw.tween_property(g, "position:x", _origin(cam_i).x + 0.5, 3.0)
-	tw.tween_interval(1.5)
-	tw.tween_callback(g.queue_free)
+	var meet := Vector3(target.x + 0.9, 0, target.z + 0.2)
+	var tw := walk_route(g, [meet], maxf(2.0, start.distance_to(meet) / GUARD_ARRIVES))
+	tw.tween_callback(func(): g.mode = "idle")
+	tw.tween_property(g, "rotation:y", -PI / 2, 0.2)
+	tw.tween_interval(0.5)
+	# leaves the same way; when escorting, stays just behind the intruder
+	tw.tween_callback(func():
+		var out := walk_route(g, [o + Vector3(13.0 if escort else 12.0, 0, -0.9)], ESCORT_SPEED)
+		out.tween_callback(g.queue_free))
 	Audio.play("alarm")
 
-func _resolve(i: int) -> void:
+## Ends an incident. Nobody just vanishes: "how" is "caught" (escorted out by the guard),
+## "checked" (the guard looks, then they carry on) or "" (they carry on out of view).
+func _resolve(i: int, how := "") -> void:
 	if actors.has(i):
-		actors[i].queue_free()
+		var n: Node3D = actors[i]
 		actors.erase(i)
+		_exit_scene(events[i], n, how)
 	alarm_flags.erase(events[i].cam)
 	state.done.append(i)
+
+func _exit_scene(e: Dictionary, n: Node3D, how: String) -> void:
+	var o := _origin(e.cam)
+	n.scale.y = 1.0
+	if e.kind == "tarp":   # someone ties it down
+		var flat := n.create_tween()
+		if how != "": flat.tween_interval(GUARD_ARRIVES)
+		flat.tween_property(n, "scale:y", 0.04, 0.7)
+		flat.tween_callback(n.queue_free)
+		return
+	var down := Vector3(n.position.x, 0, n.position.z)
+	n.create_tween().tween_property(n, "position", down, 0.25)
+	n.position.y = 0.0
+	var side: float = signf(n.get_meta("to").x - n.get_meta("from").x)
+	var goal := o + (Vector3(12.0, 0, -1.2) if how == "caught" else Vector3(12.0 * side, 0, -3.2))
+	var delay := 0.0 if how == "" else GUARD_ARRIVES + 0.6
+	if n is Human:
+		if how != "":
+			n.mode = "idle"
+		walk_route(n, [goal], ESCORT_SPEED if how == "caught" else 2.6, delay).tween_callback(n.queue_free)
+	else:
+		var run := n.create_tween()
+		if delay > 0.0: run.tween_interval(delay)
+		run.tween_callback(func(): n.rotation.y = 0.0 if goal.x > n.position.x else PI)
+		run.tween_property(n, "position", goal, absf(goal.x - n.position.x) / 3.5)
+		run.tween_callback(n.queue_free)
 
 func _score(good: bool, points: int, text: String, stopped: bool) -> void:
 	index += 1 if mode == "endless" or index < total else 0
@@ -507,10 +547,10 @@ func use_tool(t: String) -> void:
 		"breaker":
 			if power_out:
 				breaker = 3.0
-				say("Resetting the breaker…", 3.0)
+				say("Ni-re-reset na ang breaker.", 3.0)
 				Audio.play("gate", 1.8)
 			else:
-				say("Power is on. Battery %d%%." % int(state.power), 3.0)
+				say("May kuryente pa. Battery, %d percent." % int(state.power), 3.0)
 	Audio.play("beep")
 
 # ------------------------------------------------------------ per frame
@@ -535,13 +575,13 @@ func _process(dt: float) -> void:
 		power_out = true
 		_outage_at = -1.0
 		Audio.play("siren", 0.6)
-		say("POWER FAILURE — reset the breaker!", 5.0)
+		say("Brownout! I-reset ang breaker!", 5.0)
 	if breaker > 0.0:
 		breaker -= dt
 		if breaker <= 0.0:
 			power_out = false
 			state.power = maxf(state.power, 45.0)
-			say("Power restored.", 3.0)
+			say("Okay na, may kuryente na ulit.", 3.0)
 	for e in events:
 		if e.i in state.done:
 			continue
@@ -578,9 +618,9 @@ func _expire(e: Dictionary) -> void:
 	var bad: bool = e.kind in INTRUDERS
 	_resolve(e.i)
 	if bad:
-		_score(false, -80, "BREACH at %s: an intruder got through." % FEEDS[e.cam], false)
+		_score(false, -80, "Nakalusot ang intruder sa %s!" % FEEDS[e.cam], false)
 	else:
-		_score(true, 40, "%s: harmless activity passed." % FEEDS[e.cam], false)
+		_score(true, 40, "Clear na sa %s, wala namang problema." % FEEDS[e.cam], false)
 
 func _apply_camera(k: float) -> void:
 	if viewports.is_empty():

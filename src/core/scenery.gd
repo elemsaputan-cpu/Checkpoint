@@ -640,7 +640,13 @@ static func bus(parent: Node3D, color: Color, sign_text: String) -> Node3D:
 			wheel(n, Vector3(x, 0.52, z * 1.14), 0.52)
 		box(n, Vector3(0.05, 0.14, 0.34), Vector3(4.02, 1.0, z * 0.75), Mats.flat(Color(0.98, 0.96, 0.85), 0.1, 0.3, 1.2))
 		box(n, Vector3(0.05, 0.16, 0.24), Vector3(-4.02, 1.1, z * 0.85), Mats.flat(Color(0.75, 0.04, 0.02), 0.2, 0.2, 0.8))
+	# open passenger door with a lit frame and a step
 	box(n, Vector3(0.85, 1.95, 0.02), Vector3(2.6, 1.55, 1.22), dark)
+	var trim := Mats.flat(Color(0.95, 0.92, 0.7), 0.4, 0.0, 0.6)
+	for x in [2.14, 3.06]:
+		box(n, Vector3(0.07, 2.0, 0.05), Vector3(x, 1.55, 1.24), trim)
+	box(n, Vector3(0.99, 0.07, 0.05), Vector3(2.6, 2.56, 1.24), trim)
+	box(n, Vector3(0.95, 0.09, 0.3), Vector3(2.6, 0.4, 1.34), dark)
 	text(n, sign_text, Vector3(-0.2, 1.05, 1.23), 0.3, Color.WHITE)
 	blob(n, Vector3.ZERO, Vector2(9.0, 3.4), 0.75)
 	return n

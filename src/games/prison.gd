@@ -31,10 +31,11 @@ func rules(d: int) -> String:
 	if d >= 5: t += "• [color=#ff8a80]Block %s is under lockdown: legal visitors only.[/color]\n" % locked_block()
 	return t
 
-func tips() -> Array:
-	return [["Papers", "Open [b]Papers[/b] and compare the ID photo with the face. The pass must be dated today."],
-		["Register and search", "From day 2 use the [b]Register[/b]. From day 3 search belongings."],
-		["Three choices", "[b]ADMIT[/b] a clean visit, [b]DENY[/b] broken rules, and raise the [b]ALARM[/b] for contraband or forgery."]]
+func facts() -> Array:
+	var out := ["Today: %s" % date(today())]
+	if day >= 4: out.append("Maximum security: 13:00 to 15:00 only.")
+	if day >= 5: out.append("Block %s locked down: legal visitors only." % locked_block())
+	return out
 
 func build_world() -> void:
 	spot = Vector3(0, 0, -0.55)
@@ -182,7 +183,7 @@ func make_case(_i: int) -> Dictionary:
 	for k in c.bag.size():
 		var cell := Vector2(0.22 + 0.28 * (k % 3), 0.33 if k < 3 else 0.7)
 		c.xray.append({"type": c.bag[k], "pos": cell + Vector2(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.05, 0.05)), "rot": rng.randf_range(-0.8, 0.8)})
-	c.greeting = pick(["I'm here for a visit.", "My appointment is today.", "I've come a long way. Here are my papers.", "Officer. The pass, as requested.", "Can we do this quickly?"])
+	c.greeting = pick(["Dadalaw lang po ako.", "Ngayon po ang schedule ng visit ko.", "Galing pa po ako sa malayo. Heto ang papeles ko.", "Officer, heto po ang visitor pass.", "Pwede po bang pakibilisan?"])
 	return c
 
 func on_arrive() -> void:
@@ -241,9 +242,9 @@ func use_tool(t: String) -> void:
 		"ask":
 			var v := open_panel("Question the visitor")
 			var shifty: bool = case.spec.get("mood", "") == "nervous"
-			for q in [["Who are you visiting?", case.prisoner + "." if not shifty else "%s... yes, %s." % [case.prisoner, case.prisoner.split(" ")[0]]],
-					["What is your relationship?", {"Family": "Family.", "Friend": "An old friend.", "Legal": "I'm counsel of record."}[case.category]],
-					["Are you carrying anything you shouldn't?", "No, officer." if not case.severe else pick(["No. Why would I?", "N-no. Nothing."])]]:
+			for q in [["Sino po ang dadalawin ninyo?", "Si %s po." % case.prisoner if not shifty else "Si %s... oo, si %s." % [case.prisoner, case.prisoner.split(" ")[0]]],
+					["Ano po ang relasyon ninyo sa kanya?", {"Family": "Kapamilya ko po siya.", "Friend": "Matagal ko na po siyang kaibigan.", "Legal": "Ako po ang lawyer niya."}[case.category]],
+					["May dala po ba kayong bawal?", "Wala po, officer." if not case.severe else pick(["Wala! Bakit naman ako magdadala?", "W-wala po. Wala talaga."])]]:
 				v.add_child(UI.button(q[0], say.bind(q[1]), UI.NEUTRAL, Vector2(560, 68)))
 
 func judge(decision: String) -> Dictionary:

@@ -406,40 +406,62 @@ func _page_shop(v: VBoxContainer) -> void:
 	v.add_child(UI.scroll(list))
 
 func _page_help(v: VBoxContainer) -> void:
-	v.add_child(UI.scroll(UI.rich("""[color=#dbad4d][b]EVERY ASSIGNMENT[/b][/color]
-Read the shift briefing, then handle arrivals one at a time. Use the tools along the bottom to gather evidence, then choose a decision on the right of the toolbar.
-[b]Drag[/b] on the scene to look around a person or vehicle; [b]pinch[/b] (or mouse wheel) to zoom. [b]RULES[/b] reopens the regulations at any time. [b]II[/b] or the Android back button pauses.
-Correct decisions earn points, XP and credits. Fast correct decisions earn a bonus. Reach the daily target to unlock the next day, which adds new rules and tricks. A shift left midway can be resumed.
-
-[color=#dbad4d][b]CHECKPOINT OFFICER[/b][/color]
-Compare every document with the others, the person's face, the calendar and today's regulations. Question them, use the UV lamp and baggage scanner. APPROVE only when nothing is wrong.
-
-[color=#dbad4d][b]GATE OFFICER: OUTBREAK[/b][/color]
-Check temperature, eyes, arms, records and belongings. ALLOW the healthy, DENY the clearly bitten or forgers, QUARANTINE the uncertain. Beds are limited and outbreaks cost lives.
-
-[color=#dbad4d][b]BORDER PATROL[/b][/color]
-Match papers to the vehicle. Weigh it, X-ray it, open the cargo, use the dog. CLEAR it, REFUSE it, or send it to SECONDARY when unsure (limited slots).
-
-[color=#dbad4d][b]QUARANTINE OFFICER[/b][/color]
-Three fictional diseases hide among common illnesses. Combine symptoms, travel history and tests. CLEAR, QUARANTINE (exposed, not yet sick) or ISOLATE (infectious now).
-
-[color=#dbad4d][b]PRISON GATE OFFICER[/b][/color]
-Check ID, visitor pass and the prisoner register. Search for contraband. ADMIT, DENY, or raise the ALARM for weapons, drugs and forgeries.
-
-[color=#dbad4d][b]EVACUATION OFFICER[/b][/color]
-Verify passes and the passenger list, find hazards and priority households, and manage limited seats. BOARD, HOLD, REFER or DENY, and Send Bus when full.
-
-[color=#dbad4d][b]NIGHT WATCH[/b][/color]
-Switch between six live cameras. Mark what you see as INTRUDER or ALL CLEAR before it is over. Manage power, lights and the guard.
-
-[color=#dbad4d][b]SUPPLY INSPECTOR[/b][/color]
-Count the load, read labels, scan and test. ACCEPT or REJECT. Stores run down with every delivery.
-
+	var guide: GDScript = load("res://src/core/guide.gd")
+	var text := """[color=#dbad4d][b]EVERY ASSIGNMENT[/b][/color]
+1. Read the briefing and press Begin shift.
+2. Follow [b]YOUR TASK[/b] on the left: it lists what to check, ticks off what you have checked, and says which decision to press.
+3. Use the tools along the bottom, then choose a decision on the right.
+[b]HELP[/b] in a shift explains every button. After a wrong call, "Next time" tells you where to look. [b]Drag[/b] to look around, [b]pinch[/b] to zoom, [b]II[/b] or the Android back button pauses.
+Correct decisions earn points, XP and credits. Reach the daily target to unlock the next day, which adds new checks. A shift left midway can be resumed.
+"""
+	for id in main.REGISTRY:
+		var g: Dictionary = guide.info(id)
+		text += "\n[color=#dbad4d][b]%s[/b][/color]\n%s\n" % [str(main.REGISTRY[id].title).to_upper(), g.goal]
+		var n := 1
+		for s in g.steps:
+			text += "%d.  %s%s\n" % [n, s[2], "" if s[1] == 1 else "  (from day %d)" % s[1]]
+			n += 1
+		for d in g.decide:
+			text += "[b]%s[/b]: %s\n" % [str(d[0]).to_upper() if d[0] != "alert" else "ALARM", d[1]]
+	text += """
 [color=#dbad4d][b]RANKS, PLACES AND THE SHOP[/b][/color]
 Experience raises your career rank (see My Rank) and your title in each assignment; each promotion pays credits. Each card under Mini-Games has a Place button. The Shop sells equipment, one-use supplies (Call HQ and Commendation Slips), places, desk decorations, uniforms and skies.
 
 [color=#dbad4d][b]MODES AND DIFFICULTY[/b][/color]
-Career days, Endless runs, one Challenge per assignment and an offline Daily challenge. Choose Easy, Normal, Hard or Expert on the assignment screen; challenges and the daily use fixed rules.""")))
+Career days, Endless runs, one Challenge per assignment and an offline Daily challenge. Choose Easy, Normal, Hard or Expert on the assignment screen; challenges and the daily use fixed rules."""
+	v.add_child(UI.scroll(UI.rich(text)))
+
+## Dialogue voices: uses the phone's Filipino text-to-speech voices.
+func _voice_section(list: VBoxContainer) -> void:
+	var voice: GDScript = load("res://src/core/voice.gd")
+	var s: Dictionary = Save.data.settings
+	var c := CheckButton.new()
+	c.text = "Spoken dialogue (Filipino voices)"
+	c.button_pressed = s.voices
+	c.add_theme_font_size_override("font_size", 28)
+	c.toggled.connect(func(x): s.voices = x; Save.save(); voice.stop())
+	list.add_child(c)
+	var found: Array = voice.voices(true)
+	var status := "%d Filipino voice(s) found on this phone. Each character gets a different pitch and speed." % found.size()
+	if found.is_empty():
+		status = "No Filipino voice found, so lines appear as text only. To add one: phone Settings, search for \"Text-to-speech\", choose Speech Recognition and Synthesis from Google, open its settings, Install voice data, then Filipino. Restart the game afterwards."
+	list.add_child(UI.label(status, 20, UI.DIM, true))
+	for k in found.size():
+		var id: String = found[k]
+		var role: String = s.voice_roles.get(id, "auto")
+		var row := UI.hbox(12)
+		var name_ := UI.label("Voice %d" % (k + 1), 24)
+		name_.custom_minimum_size.x = 180
+		row.add_child(name_)
+		row.add_child(UI.button("▶  Test", func():
+			DisplayServer.tts_speak("Magandang araw po. Heto po ang papeles ko.", id, 90, 1.0, 1.0, 0, true), UI.GOOD, Vector2(150, 56), 22))
+		row.add_child(UI.button("Used by: " + voice.ROLE_NAMES[role], func():
+			s.voice_roles[id] = voice.ROLES[(voice.ROLES.find(role) + 1) % voice.ROLES.size()]
+			Save.save()
+			show_page("settings"), UI.NEUTRAL, Vector2(330, 56), 22))
+		list.add_child(row)
+	if not found.is_empty():
+		list.add_child(UI.label("Optional: press Test, then mark each voice as Men or Women so characters sound right.", 19, UI.DIM, true))
 
 func _page_settings(v: VBoxContainer) -> void:
 	var list := UI.vbox(16)
@@ -465,6 +487,13 @@ func _page_settings(v: VBoxContainer) -> void:
 		c.add_theme_font_size_override("font_size", 28)
 		c.toggled.connect(func(x): s[e[1]] = x; Audio.apply(); Save.save())
 		list.add_child(c)
+	_voice_section(list)
+	var co := CheckButton.new()
+	co.text = "Show the YOUR TASK checklist during shifts"
+	co.button_pressed = s.coach
+	co.add_theme_font_size_override("font_size", 28)
+	co.toggled.connect(func(x): s.coach = x; Save.save())
+	list.add_child(co)
 	var q := UI.hbox(12)
 	var l := UI.label("Graphics", 28)
 	l.custom_minimum_size.x = 340

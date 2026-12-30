@@ -1,35 +1,30 @@
-# Testing report — v1.3.0
+# Testing report — v1.4.0
 
 ## Tested (Linux build machine, no GPU, no Android device)
-- Automated suite `tests/test_game.gd`: **371 checks, 0 failures**, on a clean copy of the project and on the files
-  extracted from the built APK.
-- A save made by the v1.2.0 code (unfinished shifts in seven games) loaded in v1.3.0: progress, purchases and
-  shifts kept, new rank worked out from existing experience, no back pay.
-- Memory over repeated shifts in all eight games on the v1.2.0 code: no steady growth on the build machine, so the
-  crash was not reproduced there.
-- Screenshots of the home, settings and rank screens, all 30 badges, the Night Watch monitor wall and a checkpoint shift.
-
-## Crash and heat: what was changed and why
-- The likely crash cause is the engine leak reported for 3D MSAA on Mali graphics. Whether it is what closes the app
-  on the Xiaomi 15T is NOT confirmed. MSAA is now off.
-- Heat: 3D rendered at 900 lines instead of full screen height, 60 fps cap (30 when idle), standing people animated
-  at 30 updates a second, smaller shadow map, Night Watch monitor wall refreshed one screen at a time.
+- Automated suite `tests/test_game.gd`: 476 checks, 0 failures.
+- A v1.3.0-style save loads with experience, credits, nickname, days and settings kept; renamed ranks pay no extra bonus.
+- Frame-by-frame captures of people and vehicles leaving after a decision.
+- Screenshots of every mini-game, the checklist, All Labels, Settings and Instructions.
+- All 30 rank badges rendered and compared pixel by pixel: no insignia outside its shield.
+- The exported APK declares the text-to-speech query and is signed with the same key as v1.3.0.
 
 ## NOT tested
-- Not installed or launched on any phone or emulator. Crash fix, temperature, frame rate, battery and the memory
-  readout on Android are all unverified.
+- Not installed or launched on any phone or emulator.
+- Spoken voices have never been heard: the build machine has no speech engine. Which Filipino voices a phone has,
+  and how they sound, is unknown. Without one, lines appear as text only.
 - The GitHub Actions workflow has not been run by the developer of this update.
+- Heat, frame rate and battery use on a phone.
 
 ## Known limits
-- Realism is semi-realistic mobile 3D, not commercial AAA quality. Vehicles, the dog and props are simple models.
+- Voice variety comes from the phone's Filipino voices plus a different pitch and speed per character.
+  They are synthetic voices, not actors.
+- Realism is semi-realistic mobile 3D. Vehicles, the dog and props are simple models.
 - There are no child characters; families are made of adults.
-- Places are original low-poly scenery inspired by real regions, not copies of real landmarks.
-- Characters "speak" with short synthetic blips, not recorded voices.
 - The developer-credit check is offline. Only salted, slowed hashes are stored, but no offline app is impossible to
   modify, and short codes can in principle be guessed by brute force.
 
 ## Phone checklist
 1. Install over the old version; progress is kept.
-2. Play for at least 15 minutes, including Night Watch and its Wall view.
-3. If the app closes by itself: reopen it, go to Settings & Sound, scroll down and screenshot the two memory lines.
-4. If it runs warm, try Graphics > Battery saver and compare.
+2. Open Settings & Sound, check that a Filipino voice is found and press Test.
+3. Play one shift in each mini-game and watch people leave after your decision.
+4. If the app closes by itself: reopen it, go to Settings & Sound and screenshot the two memory lines.

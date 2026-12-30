@@ -23,7 +23,7 @@ const DEFAULT := {"checkpoint": "intramuros", "zombie": "metro", "border": "port
 const FACILITY := {"checkpoint": "CITY GATE CHECKPOINT", "zombie": "SAFE ZONE", "border": "PORT OF ENTRY", "quarantine": "HEALTH STATION",
 	"prison": "PROVINCIAL JAIL", "evac": "EVACUATION CENTER", "night": "NIGHT PATROL", "supply": "RELIEF DEPOT"}
 
-const PH_GREETINGS := ["Magandang umaga po, officer.", "Magandang araw po.", "Heto po ang papeles ko.", "Sir, ma'am, pasensya na po.", "Salamat po. I hope this is quick."]
+const PH_GREETINGS := ["Magandang umaga po, officer.", "Magandang araw po.", "Heto po ang papeles ko.", "Sir, ma'am, pasensya na po sa abala.", "Salamat po. Sana po mabilis lang."]
 
 const DESK_ITEMS := {
 	"flag": ["Desk Flag", 150, "A small Philippine flag on your desk."],

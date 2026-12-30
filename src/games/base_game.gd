@@ -1,6 +1,9 @@
 extends Node
 ## Shared mini-game framework: briefing, arrivals, inspection HUD, decisions, scoring,
-## saving/resume, pause, tutorial and results. Subclasses override the "virtual" section.
+## saving/resume, pause, how-to-play guide and results. Subclasses override the "virtual" section.
+
+const Guide := preload("res://src/core/guide.gd")
+const Voice := preload("res://src/core/voice.gd")
 
 var main: Node
 var id := ""
@@ -58,6 +61,9 @@ var panel_body: VBoxContainer
 var speech: PanelContainer
 var speech_label: Label
 var _speech_tween: Tween
+var coach: PanelContainer      # the "your task" checklist
+var coach_body: VBoxContainer
+var used := {}                 # tools already used on the current case
 
 const PANEL_W := 640.0
 
@@ -67,7 +73,8 @@ func title() -> String: return ""
 func music_name() -> String: return "music_" + id
 func rules(_d: int) -> String: return ""
 func handbook() -> String: return rules(day)
-func tips() -> Array: return []
+## Key facts the player needs today, shown in the checklist.
+func facts() -> Array: return []
 func case_count(d: int) -> int: return mini(5 + d, 10)
 func ambience_name() -> String: return "amb_" + {"checkpoint": "office", "zombie": "zombie", "border": "border", "quarantine": "quarantine"}.get(id, "office")
 func mood(normal: String) -> String:
@@ -185,14 +192,14 @@ func _build_hud() -> void:
 	top.add_theme_stylebox_override("panel", UI.box(UI.BG, 0, Color.TRANSPARENT, 0, 8))
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 	hud.add_child(top)
-	var row := UI.hbox(26)
+	var row := UI.hbox(18)
 	top.add_child(row)
 	row.add_child(UI.label("  " + title().to_upper(), 26, UI.ACCENT))
 	lbl_day = UI.label("", 24); row.add_child(lbl_day)
 	lbl_case = UI.label("", 24); row.add_child(lbl_case)
 	lbl_score = UI.label("", 24); row.add_child(lbl_score)
-	var space := Control.new(); space.size_flags_horizontal = Control.SIZE_EXPAND_FILL; row.add_child(space)
-	row.add_child(UI.button("RULES", func(): _info("Regulations — Day %d" % day, handbook()), UI.NEUTRAL, Vector2(130, 56)))
+	lbl_score.size_flags_horizontal = Control.SIZE_EXPAND_FILL; lbl_score.clip_text = true
+	row.add_child(UI.button("HELP", show_guide, UI.WARN, Vector2(110, 56), 22))
 	row.add_child(UI.button("II", pause, UI.NEUTRAL, Vector2(80, 56)))
 
 	var bottom := PanelContainer.new()
@@ -241,7 +248,94 @@ func _build_hud() -> void:
 	speech_label = UI.label("", 24, Color(0.08, 0.1, 0.14), true)
 	speech.add_child(speech_label)
 	hud.add_child(speech)
+
+	coach = PanelContainer.new()
+	coach.add_theme_stylebox_override("panel", UI.box(Color(0.04, 0.06, 0.09, 0.86), 12, Color(0.86, 0.68, 0.3, 0.5), 1, 10))
+	coach.position = Vector2(12, coach_top())
+	coach.visible = false
+	coach_body = UI.vbox(2)
+	coach.add_child(coach_body)
+	hud.add_child(coach)
+	var tick := Timer.new()
+	tick.wait_time = 0.15
+	tick.autostart = true
+	tick.timeout.connect(_update_coach)
+	add_child(tick)
 	_refresh_top()
+
+func coach_top() -> float: return 86.0
+
+func _update_coach() -> void:
+	coach.visible = phase == "inspect" and overlay == null and pause_menu == null and not panel.visible
+
+## Rebuilds the checklist: what to check, what has been checked and which button means what.
+func _build_coach() -> void:
+	for c in coach_body.get_children():
+		coach_body.remove_child(c)
+		c.queue_free()
+	var open: bool = Save.data.settings.get("coach", true)
+	var head := UI.button("YOUR TASK  ▲ hide" if open else "YOUR TASK  ▼ show", func():
+		Save.data.settings.coach = not open
+		Save.save()
+		_build_coach(), UI.NEUTRAL, Vector2(170, 40), 18)
+	head.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	coach_body.add_child(head)
+	coach.reset_size()
+	if not open:
+		return
+	var width := 420.0
+	for s in Guide.steps(id, day):
+		var done: bool = s[0] != "" and used.has(s[0])
+		var l := UI.label(("✓  " if done else "•  ") + s[2], 18, Color(0.5, 0.85, 0.55) if done else UI.TEXT, true)
+		l.custom_minimum_size.x = width
+		coach_body.add_child(l)
+	for f in facts():
+		var l := UI.label(f, 18, Color(1.0, 0.7, 0.35), true)
+		l.custom_minimum_size.x = width
+		coach_body.add_child(l)
+	for d in Guide.info(id).decide:
+		for b in decisions():
+			if b[0] == d[0]:
+				var l := UI.label("%s = %s" % [b[1], d[1]], 17, (b[2] as Color).lightened(0.55) if b[2] != UI.NEUTRAL else UI.DIM, true)
+				l.custom_minimum_size.x = width
+				coach_body.add_child(l)
+	coach.reset_size.call_deferred()
+
+func _mark_used(tool_id: String) -> void:
+	used[tool_id] = true
+	_build_coach()
+
+## The full how-to-play text for this post, limited to what is unlocked today.
+func guide_text() -> String:
+	var g: Dictionary = Guide.info(id)
+	var t := "[color=#dbad4d][b]YOUR GOAL[/b][/color]\n%s\n\n[color=#dbad4d][b]WHAT TO CHECK[/b][/color]\n" % g.goal
+	var n := 1
+	for s in Guide.steps(id, day):
+		t += "%d.  %s\n" % [n, s[2]]
+		n += 1
+	t += "\n[color=#dbad4d][b]THEN DECIDE[/b][/color]\n"
+	for d in g.decide:
+		for b in decisions():
+			if b[0] == d[0]:
+				t += "[b]%s[/b]: %s\n" % [b[1], d[1]]
+	t += "\n[color=#dbad4d][b]THE BUTTONS[/b][/color]\n"
+	for b in g.buttons:
+		if day >= b[1]:
+			t += "[b]%s[/b]: %s\n" % [b[0], b[2]]
+	t += "\n[color=#dbad4d][b]GOOD TO KNOW[/b][/color]\n"
+	for tip in g.tips:
+		t += "• %s\n" % tip
+	t += "• More checks are added on later days.\n• Drag to look around, pinch to zoom. The green ✓ in YOUR TASK shows what you have already checked."
+	return t + "\n\n[color=#dbad4d][b]TODAY'S RULES[/b][/color]\n" + handbook()
+
+func show_guide() -> void:
+	_dialog("How to play: %s" % title(), [UI.rich(guide_text())], [UI.button("Close", close_dialog, UI.GOOD, Vector2(260, 68))], 1100)
+
+func _first_guide() -> void:
+	_dialog("How to play: %s" % title(), [UI.rich(guide_text())], [UI.button("I understand, start", func():
+		Save.data.games[id].tutorial = true
+		Save.save()
+		next_case(), UI.GOOD, Vector2(340, 68))], 1100)
 
 func _refresh_top() -> void:
 	lbl_day.text = "Day %d" % day
@@ -253,13 +347,22 @@ func _refresh_top() -> void:
 func target() -> int:
 	return 0 if mode == "endless" or mode == "challenge" else total * int(R.target)
 
-func say(text: String, seconds := 6.0) -> void:
+## Shows a spoken line and reads it aloud if a Filipino voice is available.
+func say(text: String, seconds := 6.0, who := {}) -> void:
 	speech_label.text = "“%s”" % text
 	speech.visible = true
 	speech.modulate.a = 1.0
+	seconds = maxf(seconds, 2.0 + text.length() * 0.07)
+	var speaker := who
+	if speaker.is_empty():
+		speaker = {"male": true, "age": 0.3, "seed": 7}     # radio and HQ
+		if subject:
+			speaker = {"male": subject.spec.male, "age": subject.spec.age, "seed": hash(str(case.get("name", "")))}
+	var voiced := Voice.speak(text, speaker)
 	if subject:
 		subject.talking = clampf(text.length() * 0.02, 0.5, 1.4)
-		Audio.play("voice_m" if subject.spec.male else "voice_f", randf_range(0.9, 1.12))
+		if not voiced:
+			Audio.play("voice_m" if subject.spec.male else "voice_f", randf_range(0.9, 1.12))
 	if _speech_tween:
 		_speech_tween.kill()
 	_speech_tween = create_tween()
@@ -272,6 +375,7 @@ func open_panel(heading: String) -> VBoxContainer:
 		panel_body.remove_child(c)
 		c.queue_free()
 	panel.visible = true
+	coach.visible = false
 	return panel_body
 
 func close_panel() -> void:
@@ -389,8 +493,11 @@ func _briefing() -> void:
 	if index > 0:
 		intro = "[color=#7fd694]Resuming: %d case(s) already decided.[/color]\n" % index + intro
 	intro = "[color=#dbad4d][b]%s[/b][/color]\nOn duty: %s  •  %s\n" % [Places.sign_text(id, place), Ranks.game_title(id), Save.data.name] + intro
+	intro += "\n\n[color=#dbad4d][b]YOUR GOAL[/b][/color]  " + str(Guide.info(id).goal)
 	_dialog(head, [UI.rich(intro + "\n\n" + rules(day))], [
 		UI.button("Main menu", func(): main.goto_menu(), UI.NEUTRAL),
+		UI.button("How to play", func():
+			_dialog("How to play: %s" % title(), [UI.rich(guide_text())], [UI.button("Back", _briefing, UI.GOOD, Vector2(260, 68))], 1100), UI.WARN, Vector2(220, 68)),
 		UI.button("Begin shift", _begin, UI.GOOD, Vector2(260, 68))])
 
 func _begin() -> void:
@@ -399,20 +506,9 @@ func _begin() -> void:
 		shift_start()
 	_refresh_top()
 	if not Save.data.games[id].tutorial:
-		_tutorial(0)
+		_first_guide()
 	else:
 		next_case()
-
-func _tutorial(i: int) -> void:
-	var t: Array = tips()
-	if i >= t.size():
-		Save.data.games[id].tutorial = true
-		close_dialog()
-		next_case()
-		return
-	_dialog("Training %d/%d — %s" % [i + 1, t.size(), t[i][0]], [UI.rich(t[i][1])], [
-		UI.button("Skip training", _tutorial.bind(t.size())),
-		UI.button("Next", _tutorial.bind(i + 1), UI.GOOD)], 900)
 
 # ------------------------------------------------------------ flow
 
@@ -434,6 +530,7 @@ func next_case() -> void:
 	if difficulty == "expert" and case.has("spec"):
 		case.spec.erase("mood")
 	_refresh_top()
+	used = {}
 	spawn_subject(case.spec)
 	arrive()
 
@@ -447,11 +544,11 @@ func spawn_subject(spec: Dictionary) -> void:
 ## Default arrival: walk in from the left.
 func arrive() -> void:
 	look_at_part("body")
-	subject.position = spot + Vector3(-3.0, 0, -0.5)
-	subject.rotation.y = PI / 2 - 0.16
+	subject.position = spot + Vector3(-3.9, 0, -0.5)
+	subject.rotation.y = PI / 2 - 0.13
 	subject.mode = "zwalk" if case.spec.get("condition", "") == "zombie" else "walk"
 	var tw := subject.create_tween()
-	tw.tween_property(subject, "position", spot, 2.3)
+	tw.tween_property(subject, "position", spot, 2.5)
 	tw.tween_callback(func(): subject.mode = "idle")
 	tw.tween_property(subject, "rotation:y", 0.0, 0.45)
 	tw.tween_callback(arrived)
@@ -466,6 +563,7 @@ func _footsteps(n: int) -> void:
 func arrived() -> void:
 	phase = "inspect"
 	elapsed = 0.0
+	used = {}
 	_fill_bar(true)
 	say(case.greeting)
 	on_arrive()
@@ -480,10 +578,13 @@ func _fill_bar(enabled: bool) -> void:
 		return
 	for t in tools():
 		tool_row.add_child(UI.button(t[1], func():
-			if phase == "inspect": use_tool(t[0]), UI.NEUTRAL, Vector2(96, 62), 21))
+			if phase == "inspect":
+				use_tool(t[0])
+				_mark_used(t[0]), UI.NEUTRAL, Vector2(96, 62), 21))
 	_hq_button()
 	for d in decisions():
 		decision_row.add_child(UI.button(d[1], decide.bind(d[0]), d[2], Vector2(170, 68), 24))
+	_build_coach()
 
 func _hq_text() -> String:
 	return "Call HQ (∞)" if Save.unlimited() else "Call HQ (%d)" % Save.item_count("hint")
@@ -503,7 +604,7 @@ func call_hq() -> bool:
 		return false
 	var best := advice()
 	if best == "":
-		say("HQ: nothing to report on that yet.")
+		say("HQ: Wala pa kaming maibibigay na info diyan.", 4.0, {"male": false, "age": 0.3, "seed": 99})
 		return false
 	var key := _advice_key()
 	if _advised != key:
@@ -562,6 +663,7 @@ func decide(decision: String) -> void:
 	_refresh_top()
 	close_panel()
 	speech.visible = false
+	Voice.stop()
 	Audio.play("stamp")
 	_stamp(res.get("stamp", decision.to_upper()), res.get("color", UI.GOOD))
 	_fill_bar(false)
@@ -569,6 +671,10 @@ func decide(decision: String) -> void:
 	Audio.play("good" if res.correct else "bad")
 	var head := "Correct decision" if res.correct else "Wrong decision"
 	var color := "#7fd694" if res.correct else "#ff8a80"
+	if not res.correct:
+		var hints: Array = Guide.hints_for(id, str(res.message))
+		if not hints.is_empty():
+			note += "\n\n[color=#dbad4d][b]Next time:[/b][/color] " + " ".join(PackedStringArray(hints))
 	_dialog(head, [UI.rich("[center][color=%s][b]%s%d points[/b][/color][/center]\n\n%s\n%s" % [color, "+" if points >= 0 else "", points, res.message, note])],
 		[UI.button("Continue", _leave.bind(decision), UI.GOOD, Vector2(260, 68))], 900)
 
@@ -599,13 +705,29 @@ func _leave(decision: String) -> void:
 
 func depart(decision: String) -> void:
 	var good := decision in ["approve", "allow", "clear", "admit", "board", "accept"]
-	subject.mode = "walk"
-	var goal := subject.position + (Vector3(3.2, 0, -0.3) if good else Vector3(-3.4, 0, -0.6))
-	var tw := subject.create_tween()
-	tw.tween_property(subject, "rotation:y", PI / 2 if good else -PI / 2, 0.35)
-	tw.tween_property(subject, "position", goal, 1.8)
-	tw.tween_callback(next_case)
+	walk_route(subject, [Vector3(4.1 if good else -4.1, 0, spot.z - 0.35)], 2.3).tween_callback(next_case)
 	_footsteps(4)
+
+## Walks a person through floor points, always facing the way they are going.
+## Returns the tween so the caller can add what happens on arrival.
+func walk_route(h: Human, points: Array, speed := 2.0, delay := 0.0) -> Tween:
+	var tw := h.create_tween()
+	if delay > 0.0:
+		tw.tween_interval(delay)
+	tw.tween_callback(func(): h.mode = "walk")
+	var from := h.position
+	var yaw := h.rotation.y
+	for p: Vector3 in points:
+		var d := p - from
+		var length := Vector2(d.x, d.z).length()
+		if length < 0.05:
+			continue
+		var heading := yaw + wrapf(atan2(d.x, d.z) - yaw, -PI, PI)
+		tw.tween_property(h, "position", p, length / speed)
+		tw.parallel().tween_property(h, "rotation:y", heading, minf(0.22, length / speed))
+		from = p
+		yaw = heading
+	return tw
 
 func _run_result(passed: bool, failed: bool) -> Array:
 	return Save.record_run(id, {"mode": mode, "difficulty": difficulty, "score": score, "correct": correct, "handled": index, "mistakes": mistakes, "passed": passed, "failed": failed})
@@ -663,9 +785,13 @@ func _timeout() -> void:
 
 # ------------------------------------------------------------ pause / back
 
+func _exit_tree() -> void:
+	Voice.stop()
+
 func pause() -> void:
 	if pause_menu:
 		return
+	Voice.stop()
 	get_tree().paused = true
 	var buttons := [
 		UI.button("Quit to menu", func(): Save.save(); main.goto_menu(), UI.BAD),

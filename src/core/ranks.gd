@@ -1,7 +1,8 @@
 class_name Ranks
 ## Overall career ranks and a separate title ladder for every assignment.
 
-## [experience needed, title] — modelled on military ladders: enlisted, warrant, company, field and general officers.
+## [experience needed, title] — enlisted, non-commissioned, warrant, junior and senior officers drawn from
+## army, navy and police ladders, then general officers and the two overall commands.
 const LADDER := [
 	[0, "Trainee"],
 	[200, "Recruit"],
@@ -11,31 +12,31 @@ const LADDER := [
 	[2600, "Corporal"],
 	[3800, "Sergeant"],
 	[5300, "Staff Sergeant"],
-	[7100, "Sergeant First Class"],
-	[9200, "Technical Sergeant"],
+	[7100, "Petty Officer"],
+	[9200, "Chief Petty Officer"],
 	[11700, "Master Sergeant"],
-	[14600, "First Sergeant"],
-	[18000, "Senior Master Sergeant"],
-	[22000, "Chief Master Sergeant"],
-	[26500, "Sergeant Major"],
-	[31500, "Command Sergeant Major"],
-	[37500, "Warrant Officer"],
-	[44000, "Chief Warrant Officer"],
-	[52000, "Second Lieutenant"],
-	[61000, "First Lieutenant"],
-	[72000, "Captain"],
-	[85000, "Major"],
-	[100000, "Lieutenant Colonel"],
-	[118000, "Colonel"],
+	[14600, "Sergeant Major"],
+	[18000, "Warrant Officer"],
+	[22000, "Chief Warrant Officer"],
+	[26500, "Ensign"],
+	[31500, "Lieutenant"],
+	[37500, "Inspector"],
+	[44000, "Chief Inspector"],
+	[52000, "Captain"],
+	[61000, "Major"],
+	[72000, "Commander"],
+	[85000, "Superintendent"],
+	[100000, "Colonel"],
+	[118000, "Commodore"],
 	[138000, "Brigadier General"],
 	[162000, "Major General"],
 	[190000, "Lieutenant General"],
 	[222000, "General"],
-	[260000, "General of the Army"],
+	[260000, "Marshal"],
 	[320000, "Supreme Commander"],
 ]
 
-const GROUPS := {0: "Entry and enlisted", 6: "Non-commissioned officers", 16: "Warrant officers", 18: "Company officers", 21: "Field officers", 24: "General officers"}
+const GROUPS := {0: "Entry and enlisted", 6: "Non-commissioned officers", 12: "Warrant officers", 14: "Junior officers", 18: "Senior officers", 24: "General officers", 28: "Highest command"}
 
 ## Experience needed in one assignment for each of its six titles.
 const GAME_STEPS := [0, 300, 1200, 3000, 6000, 10000]
@@ -91,89 +92,148 @@ static func badge(index: int, size := 72.0) -> Control:
 	b.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return b
 
-## Insignia drawn in code. Chevrons (with rockers) for enlisted ranks, diamonds for warrant officers,
-## bars for company officers, suns for field officers and stars for generals.
+## Insignia drawn in code, always inside the shield: chevrons for enlisted ranks and sergeants, anchors for
+## petty officers, diamonds for warrant officers, bars for army officers, triangles for inspectors,
+## stripes for naval officers, suns for field officers and stars for generals.
 class Badge extends Control:
 	var index := 0
+	## Draws only the shield, so tests can tell the insignia apart from it.
+	var bare := false
 
-	func _star(at: Vector2, r: float, color: Color, points := 5, inner := 0.45) -> void:
+	const GOLD := Color(0.93, 0.74, 0.28)
+	const SILVER := Color(0.82, 0.86, 0.92)
+
+	func _star(x: float, y: float, r: float, color: Color, points := 5, inner := 0.45) -> void:
+		var s := size.x
 		var pts := PackedVector2Array()
 		for i in points * 2:
 			var k := r if i % 2 == 0 else r * inner
-			pts.append(at + Vector2(sin(i * PI / points), -cos(i * PI / points)) * k)
+			pts.append((Vector2(x, y) + Vector2(sin(i * PI / points), -cos(i * PI / points)) * k) * s)
 		draw_colored_polygon(pts, color)
+
+	func _sun(x: float, y: float, r: float, field: Color) -> void:
+		_star(x, y, r, GOLD, 8, 0.5)
+		draw_circle(Vector2(x, y) * size.x, size.x * r * 0.22, field)
 
 	func _chevron(y: float, color: Color) -> void:
 		var s := size.x
-		draw_polyline(PackedVector2Array([Vector2(s * 0.24, y + s * 0.11), Vector2(s * 0.5, y), Vector2(s * 0.76, y + s * 0.11)]), color, maxf(1.5, s * 0.055), true)
+		draw_polyline(PackedVector2Array([Vector2(0.26, y + 0.1) * s, Vector2(0.5, y) * s, Vector2(0.74, y + 0.1) * s]), color, maxf(1.5, s * 0.052), true)
 
 	func _rocker(y: float, color: Color) -> void:
 		var s := size.x
-		draw_arc(Vector2(s * 0.5, y - s * 0.3), s * 0.36, PI * 0.25, PI * 0.75, 16, color, maxf(1.5, s * 0.05), true)
+		draw_arc(Vector2(0.5, y - 0.27) * s, s * 0.31, PI * 0.26, PI * 0.74, 16, color, maxf(1.5, s * 0.048), true)
+
+	func _bar(x: float, color: Color) -> void:
+		var s := size.x
+		draw_rect(Rect2((x - 0.05) * s, 0.22 * s, 0.1 * s, 0.4 * s), color)
+
+	func _stripe(y: float, h: float) -> void:
+		var s := size.x
+		draw_rect(Rect2(0.2 * s, y * s, 0.6 * s, h * s), GOLD)
+
+	func _anchor(y: float, color: Color) -> void:
+		var s := size.x
+		var w := maxf(1.5, s * 0.042)
+		draw_arc(Vector2(0.5, y - 0.11) * s, s * 0.035, 0, TAU, 16, color, w * 0.8, true)
+		draw_line(Vector2(0.5, y - 0.075) * s, Vector2(0.5, y + 0.14) * s, color, w, true)
+		draw_line(Vector2(0.42, y - 0.035) * s, Vector2(0.58, y - 0.035) * s, color, w, true)
+		draw_arc(Vector2(0.5, y + 0.02) * s, s * 0.12, PI * 0.12, PI * 0.88, 16, color, w, true)
+
+	func _triangle(x: float, y: float) -> void:
+		_star(x, y, 0.13, GOLD, 3, 0.5)
 
 	func _draw() -> void:
 		var s := size.x
-		var gold := Color(0.93, 0.74, 0.28)
-		var silver := Color(0.82, 0.86, 0.92)
 		var field := Color(0.08, 0.16, 0.3)
 		if index >= 24: field = Color(0.32, 0.07, 0.09)
-		elif index >= 18: field = Color(0.06, 0.2, 0.17)
-		elif index >= 16: field = Color(0.2, 0.14, 0.3)
+		elif index >= 14: field = Color(0.06, 0.2, 0.17)
+		elif index >= 12: field = Color(0.2, 0.14, 0.3)
 		var shield := PackedVector2Array([Vector2(s * 0.1, s * 0.04), Vector2(s * 0.9, s * 0.04), Vector2(s * 0.9, s * 0.62), Vector2(s * 0.5, s * 0.98), Vector2(s * 0.1, s * 0.62)])
 		draw_colored_polygon(shield, field)
 		var edge := shield.duplicate()
 		edge.append(shield[0])
-		draw_polyline(edge, gold if index >= 6 else silver, maxf(2.0, s * 0.045), true)
-		if index < 6:
-			# Trainee: a ring. Then a dot, and one to two chevrons.
-			if index == 0:
-				draw_arc(Vector2(s * 0.5, s * 0.42), s * 0.14, 0, TAU, 24, silver, maxf(1.5, s * 0.05), true)
-			elif index == 1:
-				draw_circle(Vector2(s * 0.5, s * 0.42), s * 0.1, silver)
-			else:
-				var n: int = [1, 2, 2, 2][index - 2]
-				for i in n:
-					_chevron(s * (0.3 + i * 0.16), silver)
-				if index == 3: _rocker(s * 0.72, silver)
-				if index == 5: _star(Vector2(s * 0.5, s * 0.17), s * 0.09, silver)
-		elif index < 16:
-			# Sergeants: three chevrons, gaining rockers and then a star, sun or wreath.
-			for i in 3:
-				_chevron(s * (0.14 + i * 0.12), gold)
-			var step := index - 6      # 0..9
-			var rockers: int = [0, 1, 2, 2, 3, 3, 3, 3, 3, 3][step]
-			for i in rockers:
-				_rocker(s * (0.62 + i * 0.11), gold)
-			var mark := Vector2(s * 0.5, s * 0.55)
-			match step:
-				3: draw_circle(mark, s * 0.055, gold)
-				5: _star(mark, s * 0.09, gold, 4, 0.5)
-				6: draw_circle(mark, s * 0.065, silver)
-				7: _star(mark, s * 0.09, gold, 8, 0.55)
-				8: _star(mark, s * 0.1, gold)
-				9: _star(mark, s * 0.11, silver)
-		elif index < 18:
-			for i in index - 15:
-				var c := Vector2(s * (0.5 + (i - (index - 16) * 0.5) * 0.3), s * 0.42)
-				_star(c, s * 0.15, silver, 4, 0.55)
-		elif index < 21:
-			var n := index - 17
-			for i in n:
-				var x := s * (0.5 + (i - (n - 1) * 0.5) * 0.2)
-				draw_rect(Rect2(x - s * 0.055, s * 0.22, s * 0.11, s * 0.42), gold if index == 18 else silver)
-		elif index < 24:
-			var n := index - 20
-			var at: Array = [[Vector2(0.5, 0.42)], [Vector2(0.33, 0.42), Vector2(0.67, 0.42)], [Vector2(0.5, 0.28), Vector2(0.31, 0.56), Vector2(0.69, 0.56)]][n - 1]
-			for p in at:
-				_star(p * s, s * (0.2 if n == 1 else 0.14), gold, 8, 0.5)
-				draw_circle(p * s, s * 0.04, field)
-		else:
-			var n := mini(index - 23, 5)
-			var spots: Array = [[Vector2(0.5, 0.42)], [Vector2(0.33, 0.42), Vector2(0.67, 0.42)],
-				[Vector2(0.5, 0.27), Vector2(0.31, 0.55), Vector2(0.69, 0.55)],
-				[Vector2(0.33, 0.29), Vector2(0.67, 0.29), Vector2(0.33, 0.57), Vector2(0.67, 0.57)],
-				[Vector2(0.3, 0.26), Vector2(0.7, 0.26), Vector2(0.5, 0.45), Vector2(0.3, 0.63), Vector2(0.7, 0.63)]]
-			for p in spots[n - 1]:
-				_star(p * s, s * (0.2 if n == 1 else 0.125), gold if index < 29 else silver)
-			if index == 29:
-				draw_arc(Vector2(s * 0.5, s * 0.44), s * 0.33, PI * 0.1, PI * 0.9, 24, gold, maxf(2.0, s * 0.055), true)
+		draw_polyline(edge, GOLD if index >= 6 else SILVER, maxf(2.0, s * 0.045), true)
+		if bare:
+			return
+		match index:
+			0: draw_arc(Vector2(0.5, 0.42) * s, s * 0.14, 0, TAU, 24, SILVER, maxf(1.5, s * 0.05), true)
+			1: draw_circle(Vector2(0.5, 0.42) * s, s * 0.1, SILVER)
+			2: _chevron(0.36, SILVER)
+			3:
+				_chevron(0.28, SILVER)
+				_chevron(0.44, SILVER)
+				_rocker(0.7, SILVER)
+			4:
+				_chevron(0.32, SILVER)
+				_chevron(0.48, SILVER)
+			5:
+				_star(0.5, 0.2, 0.09, SILVER)
+				_chevron(0.36, SILVER)
+				_chevron(0.52, SILVER)
+			6, 7, 10, 11:
+				for i in 3:
+					_chevron(0.14 + i * 0.12, GOLD)
+				if index >= 7: _rocker(0.65, GOLD)
+				if index >= 10: _rocker(0.755, GOLD)
+				if index == 11: _star(0.5, 0.55, 0.085, SILVER)
+			8:
+				_anchor(0.3, GOLD)
+				_chevron(0.56, GOLD)
+			9:
+				_anchor(0.27, GOLD)
+				_chevron(0.47, GOLD)
+				_chevron(0.59, GOLD)
+				_star(0.27, 0.19, 0.075, SILVER)
+				_star(0.73, 0.19, 0.075, SILVER)
+			12: _star(0.5, 0.42, 0.17, SILVER, 4, 0.55)
+			13:
+				_star(0.34, 0.42, 0.15, SILVER, 4, 0.55)
+				_star(0.66, 0.42, 0.15, SILVER, 4, 0.55)
+			14: _bar(0.5, GOLD)
+			15:
+				_bar(0.39, SILVER)
+				_bar(0.61, SILVER)
+			16: _triangle(0.5, 0.45)
+			17:
+				_triangle(0.33, 0.45)
+				_triangle(0.67, 0.45)
+			18:
+				for i in 3:
+					_bar(0.3 + i * 0.2, SILVER)
+			19: _sun(0.5, 0.42, 0.2, field)
+			20:
+				_star(0.5, 0.2, 0.09, GOLD)
+				for i in 3:
+					_stripe(0.34 + i * 0.12, 0.065)
+			21:
+				_sun(0.32, 0.42, 0.155, field)
+				_sun(0.68, 0.42, 0.155, field)
+			22:
+				_sun(0.5, 0.26, 0.15, field)
+				_sun(0.32, 0.54, 0.15, field)
+				_sun(0.68, 0.54, 0.15, field)
+			23:
+				_star(0.5, 0.26, 0.14, SILVER)
+				_stripe(0.45, 0.15)
+			24: _star(0.5, 0.42, 0.21, GOLD)
+			25:
+				_star(0.32, 0.42, 0.15, GOLD)
+				_star(0.68, 0.42, 0.15, GOLD)
+			26:
+				_star(0.5, 0.25, 0.135, GOLD)
+				_star(0.32, 0.53, 0.135, GOLD)
+				_star(0.68, 0.53, 0.135, GOLD)
+			27:
+				for p: Vector2 in [Vector2(0.33, 0.27), Vector2(0.67, 0.27), Vector2(0.33, 0.56), Vector2(0.67, 0.56)]:
+					_star(p.x, p.y, 0.125, GOLD)
+			28:
+				for p: Vector2 in [Vector2(0.32, 0.25), Vector2(0.68, 0.25), Vector2(0.5, 0.43), Vector2(0.34, 0.61), Vector2(0.66, 0.61)]:
+					_star(p.x, p.y, 0.11, SILVER)
+			29:
+				# Four small stars over a great star cradled by a laurel.
+				for p: Vector2 in [Vector2(0.25, 0.2), Vector2(0.41, 0.15), Vector2(0.59, 0.15), Vector2(0.75, 0.2)]:
+					_star(p.x, p.y, 0.065, SILVER)
+				_star(0.5, 0.43, 0.17, GOLD)
+				for i in 11:
+					var a := PI * (0.1 + 0.08 * i)
+					draw_circle((Vector2(0.5, 0.42) + Vector2(cos(a), sin(a)) * 0.25) * s, s * 0.035, GOLD)

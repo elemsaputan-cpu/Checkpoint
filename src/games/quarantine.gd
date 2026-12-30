@@ -32,10 +32,12 @@ func rules(_d: int) -> String:
 	t += "• [b]CLEAR[/b]: everyone else — colds, heat exhaustion and allergies are not outbreaks.\n• Rapid tests can miss an infection in its first days.\n\nWard beds: quarantine %d, isolation %d. Ten community cases and the city is lost." % [q_beds(), 3]
 	return t
 
-func tips() -> Array:
-	return [["History first", "Open [b]Records[/b]. Compare travel dates with each disease's incubation period in the bulletin (RULES)."],
-		["Examine", "Take a [b]Temperature[/b], [b]Listen[/b] to the lungs, check [b]Skin[/b] and ask about symptoms. Some sick people play it down."],
-		["Three choices", "[b]ISOLATE[/b] the infectious, [b]QUARANTINE[/b] the exposed, [b]CLEAR[/b] the rest."]]
+func facts() -> Array:
+	var out: Array = []
+	for k in active():
+		var d: Dictionary = DISEASES[k]
+		out.append("%s (%s, %d to %d days): %s" % [d.name, d.region, d.inc[0], d.inc[1], d.signs])
+	return out
 
 func case_count(d: int) -> int: return mini(4 + d, 10)
 
@@ -156,7 +158,7 @@ func make_case(i: int) -> Dictionary:
 	if float(R.threat) > 1.0 and roll < 0.46: roll = roll if rng.randf() > float(R.threat) - 1.0 else rng.randf_range(0.46, 0.93)
 	elif float(R.threat) < 1.0 and roll >= 0.66 and rng.randf() < 1.0 - float(R.threat): roll = 0.1
 	var kind := "healthy" if roll < 0.24 else ("mimic" if roll < 0.46 else ("exposed" if roll < 0.66 else ("infected" if roll < 0.93 else "oldtravel")))
-	var c := {"name": random_name(spec.male), "kind": kind, "disease": dk, "temp": rng.randf_range(36.3, 37.1), "lungs": "Clear breath sounds.", "symptoms": "None. I feel well.", "skin": "No rash or lesions.", "tremor": false, "travel": [], "test": false,
+	var c := {"name": random_name(spec.male), "kind": kind, "disease": dk, "temp": rng.randf_range(36.3, 37.1), "lungs": "Clear breath sounds.", "symptoms": "Wala po. Okay naman ang pakiramdam ko.", "skin": "No rash or lesions.", "tremor": false, "travel": [], "test": false,
 		"vaccine": pick(["Routine shots up to date", "No vaccination card", "Tetanus booster 2029"])}
 	var marks: Array = []
 	var days_ago := 0
@@ -169,28 +171,28 @@ func make_case(i: int) -> Dictionary:
 			days_ago = rng.randi_range(1, d.inc[1])
 			c.test = days_ago > 2 and rng.randf() < 0.0
 		"infected":
-			days_ago = rng.randi_range(d.inc[0], d.inc[1] + 2)
+			days_ago = rng.randi_range(d.inc[0], d.inc[1])
 			c.test = rng.randf() < (0.95 if days_ago > 2 else 0.55)
 			match dk:
 				"veyra":
-					c.temp = rng.randf_range(38.6, 39.8); c.symptoms = pick(["A dry cough, and my whole body aches.", "Just a little tired... and this cough."]); spec.condition = "fever"; spec.mood = "ill"
+					c.temp = rng.randf_range(38.6, 39.8); c.symptoms = pick(["May dry cough po ako, at masakit ang buong katawan.", "Medyo pagod lang... tapos itong ubo."]); spec.condition = "fever"; spec.mood = "ill"
 				"ashen":
-					c.temp = rng.randf_range(37.5, 38.2); c.symptoms = pick(["I've been worn out, and my arm itches.", "Nothing. Maybe a bit tired."]); c.skin = "Clusters of raised red spots."
+					c.temp = rng.randf_range(37.5, 38.2); c.symptoms = pick(["Lagi po akong pagod, at makati ang braso ko.", "Wala naman. Medyo pagod lang siguro."]); c.skin = "Clusters of raised red spots."
 					marks.append({"kind": "rash", "where": "forearm"}); marks.append({"kind": "rash", "where": pick(["neck", "face", "neck"])})
 				"marsh":
-					c.temp = rng.randf_range(36.5, 37.3); c.symptoms = pick(["I wake up soaked, and my hands won't stop shaking.", "Sorry, what? I keep losing my train of thought."]); c.lungs = "Wet crackles at both bases."; c.tremor = true; spec.mood = "ill"; spec.condition = "pale"
+					c.temp = rng.randf_range(36.5, 37.3); c.symptoms = pick(["Nagigising akong basang-basa ng pawis, at nanginginig ang mga kamay ko.", "Sorry, ano po ulit? Lagi kong nakakalimutan ang sasabihin ko."]); c.lungs = "Wet crackles at both bases."; c.tremor = true; spec.mood = "ill"; spec.condition = "pale"
 		"mimic":
 			var m: String = pick(["cold", "heat", "allergy", "nerves"])
 			c.mimic = m
 			match m:
 				"cold":
-					c.temp = rng.randf_range(37.3, 37.8); c.symptoms = "Runny nose, a wet cough, sore throat."; spec.mood = "ill"
+					c.temp = rng.randf_range(37.3, 37.8); c.symptoms = "Sipon po, ubo na may plema, at sore throat."; spec.mood = "ill"
 				"heat":
-					c.temp = rng.randf_range(37.9, 38.4); c.symptoms = "Headache. I stood in the sun for hours, no water."; spec.condition = "fever"
+					c.temp = rng.randf_range(37.9, 38.4); c.symptoms = "Masakit ang ulo ko. Ilang oras akong nakabilad sa araw, walang inom."; spec.condition = "fever"
 				"allergy":
-					marks.append({"kind": "scratch", "where": "forearm"}); c.skin = "Scratch marks from itching. No raised spots."; c.symptoms = "Hay fever. Itchy eyes, sneezing."
+					marks.append({"kind": "scratch", "where": "forearm"}); c.skin = "Scratch marks from itching. No raised spots."; c.symptoms = "Allergy lang po. Makati ang mata, bahing nang bahing."
 				"nerves":
-					c.tremor = true; c.symptoms = "My hands shake — officials make me nervous."; spec.mood = "nervous"
+					c.tremor = true; c.symptoms = "Nanginginig ang kamay ko kasi kinakabahan ako sa mga officer."; spec.mood = "nervous"
 	spec.marks = marks
 	var home: String = pick(SAFE)
 	c.travel = [[pick(SAFE), date(today() - 40 * 86400)]]
@@ -200,7 +202,7 @@ func make_case(i: int) -> Dictionary:
 		c.travel.append([home, date(today() - (rng.randi_range(1, 3) if kind in ["mimic", "healthy"] else 0) * 86400)])
 	c.days_ago = days_ago
 	c.spec = spec
-	c.greeting = pick(["Good morning, doctor.", "How long will this take?", "I just want to get home.", "Is this about the outbreak?", "Here are my records."])
+	c.greeting = pick(["Good morning po, dok.", "Matagal po ba ito?", "Gusto ko na lang pong makauwi.", "Dahil po ba ito sa outbreak?", "Heto po ang records ko."])
 	return c
 
 func on_arrive() -> void:
@@ -221,7 +223,8 @@ func use_tool(t: String) -> void:
 			var v := open_panel("Records")
 			var fields := [["Name", case.name], ["Vaccines", case.vaccine]]
 			for tr in case.travel:
-				fields.append(["Departed " + tr[1], tr[0]])
+				var ago: int = int((today() - Time.get_unix_time_from_datetime_string(_iso(tr[1]))) / 86400.0 + 0.5)
+				fields.append(["Departed " + tr[1], "%s  (%s)" % [tr[0], "today" if ago <= 0 else "%d day%s ago" % [ago, "" if ago == 1 else "s"]]])
 			v.add_child(Documents.card({"title": "HEALTH DECLARATION", "authority": "Meridia Health Service", "color": Color(0.1, 0.36, 0.4), "fields": fields}))
 			v.add_child(UI.label("Today is %s. Dates show when they left each region." % date(today()), 20, UI.DIM, true))
 		"temp":
@@ -234,7 +237,7 @@ func use_tool(t: String) -> void:
 			panel_text("Temperature", "[b]%.1f °C[/b]%s" % [case.temp, note])
 		"ask":
 			var v := open_panel("Symptom interview")
-			for q in [["How are you feeling?", case.symptoms], ["Have your hands been shaking?", "Yes... a bit." if case.tremor else "No."], ["Been near anyone sick?", "Someone on the bus was coughing." if case.kind in ["infected", "exposed", "mimic"] else "Not that I know of."]]:
+			for q in [["Ano po ang nararamdaman ninyo?", case.symptoms], ["Nanginginig ba ang mga kamay ninyo?", "Opo... medyo." if case.tremor else "Hindi naman po."], ["May nakasalamuha ba kayong may sakit?", "May umuubo po sa bus kanina." if case.kind in ["infected", "exposed", "mimic"] else "Wala naman po akong alam."]]:
 				v.add_child(UI.button(q[0], say.bind(q[1]), UI.NEUTRAL, Vector2(560, 68)))
 		"skin":
 			if not rolled:
@@ -250,7 +253,7 @@ func use_tool(t: String) -> void:
 			look_at_part("arm")
 			panel_text("Skin check", case.skin + "\n\n[i]Check the face and neck too.[/i]")
 		"lungs":
-			if case.lungs.begins_with("Wet") or "cough" in case.symptoms: Audio.play("cough")
+			if case.lungs.begins_with("Wet") or "ubo" in case.symptoms or "cough" in case.symptoms: Audio.play("cough")
 			panel_text("Stethoscope", case.lungs + ("\nA dry, hacking cough interrupts the examination." if case.disease == "veyra" and case.kind == "infected" else ""))
 		"face":
 			close_panel()
@@ -265,6 +268,12 @@ func use_tool(t: String) -> void:
 				tested = "[color=#ff8a80]POSITIVE — %s[/color]" % DISEASES[case.disease].name if case.test else "[color=#7fd694]NEGATIVE[/color]"
 				_fill_bar(true)
 			panel_text("Rapid test", tested)
+
+## "05 MAR 2031" back to "2031-03-05T12:00:00".
+static func _iso(text: String) -> String:
+	var p := text.split(" ")
+	var month := ["JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG", "SEP", "OCT", "NOV", "DEC"].find(p[1]) + 1
+	return "%s-%02d-%sT12:00:00" % [p[2], month, p[0]]
 
 func truth() -> String:
 	match case.kind:

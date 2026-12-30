@@ -805,7 +805,7 @@ func _make_props() -> void:
 		for sx in [-0.1, 0.1]:
 			for k in 4:
 				var sy := y + 0.19 - k * 0.075
-				_prop(chest if k < 2 else _bones.spine_02, _box(Vector3(0.028, 0.08, 0.006)), bag, Vector3(sx, sy, _front(sy, sx) + 0.016))
+				_prop(chest if k < 2 else _bones.spine_02, _box(Vector3(0.028, 0.094, 0.006)), bag, Vector3(sx, sy, _front(sy, sx) + 0.01))
 	if spec.get("gun", false):
 		var black := Mats.flat(Color(0.03, 0.03, 0.035), 0.4, 0.7)
 		var y := ny - 0.3

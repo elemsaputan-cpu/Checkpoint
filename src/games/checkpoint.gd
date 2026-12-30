@@ -30,10 +30,10 @@ func rules(d: int) -> String:
 		t += "• [color=#ff8a80]Entry from %s is SUSPENDED today.[/color]\n" % banned_nation()
 	return t + "\nToo many wrong decisions and you are suspended."
 
-func tips() -> Array:
-	return [["Documents", "Tap [b]Documents[/b] (or the papers on your desk) to read everything the traveller handed over. Compare the photo with the face — use [b]Face[/b] to look closely."],
-		["Questions and tools", "[b]Question[/b] them: impostors often stumble. New tools such as the UV lamp and the baggage scanner become important on later days."],
-		["Decide", "[b]APPROVE[/b] only if nothing breaks a rule, otherwise [b]DENY[/b]. Both kinds of mistake cost points."]]
+func facts() -> Array:
+	var out := ["Today: %s" % date(today())]
+	if day >= 5: out.append("Entry from %s is SUSPENDED." % banned_nation())
+	return out
 
 func case_count(d: int) -> int: return mini(5 + d, 11)
 
@@ -218,7 +218,7 @@ func make_case(i: int) -> Dictionary:
 		var cell := Vector2(0.22 + 0.28 * (k % 3), 0.33 if k < 3 else 0.7)
 		c.xray.append({"type": c.bag[k], "pos": cell + Vector2(rng.randf_range(-0.05, 0.05), rng.randf_range(-0.05, 0.05)), "rot": rng.randf_range(-0.8, 0.8)})
 	c.docs = docs
-	c.greeting = pick(["Good day, officer.", "Here are my papers.", "Hello. I hope this is quick.", "Morning. Long queue today.", "Please, I have an appointment."])
+	c.greeting = pick(["Good morning po, officer.", "Heto po ang documents ko.", "Hello po. Sana mabilis lang ito.", "Ang haba ng pila ngayon, ano po?", "Pasensya na po, may appointment kasi ako."])
 	return c
 
 func on_arrive() -> void:
@@ -307,7 +307,7 @@ func use_tool(t: String) -> void:
 
 func _ask_menu() -> void:
 	var v := open_panel("Question the traveller")
-	for q in [["name", "What is your full name?"], ["dob", "When were you born?"], ["why", "What is the purpose of your entry?"], ["bag", "Anything to declare?"]]:
+	for q in [["name", "Ano po ang full name ninyo?"], ["dob", "Kailan po ang birthday ninyo?"], ["why", "Ano po ang purpose ng pagpasok ninyo?"], ["bag", "May dapat po ba kayong i-declare?"]]:
 		v.add_child(UI.button(q[1], _answer.bind(q[0]), UI.NEUTRAL, Vector2(560, 68)))
 
 func _answer(q: String) -> void:
@@ -315,14 +315,15 @@ func _answer(q: String) -> void:
 	var impostor: bool = case.get("impostor", false)
 	match q:
 		"name":
-			line = case.name + "." if not (impostor and case.spec.get("mood", "") == "nervous") else "It's... it's written right there. " + case.name + "."
+			line = case.name + " po." if not (impostor and case.spec.get("mood", "") == "nervous") else "Ano... nakasulat naman diyan. " + case.name + "."
 		"dob":
-			line = date(case.get("stated_dob", case.dob)).capitalize() + "." if not impostor else "The... uh, spring. " + str(Time.get_datetime_dict_from_unix_time(case.dob).year - 3) + "?"
+			line = "Ipinanganak po ako noong " + date(case.get("stated_dob", case.dob)).capitalize() + "." if not impostor else "Ah... summer yata? Noong " + str(Time.get_datetime_dict_from_unix_time(case.dob).year - 3) + "?"
 		"why":
-			line = {"resident": "I live here. I'm going home.", "driver": "Just driving home, officer.", "worker": "My shift starts soon.", "visitor": "I'm here for %s." % case.purpose}[case.category]
+			var tagalog: String = {"visiting family": "dadalaw po ako sa pamilya ko", "a trade fair": "a-attend po ako ng trade fair", "medical treatment": "magpapagamot po ako", "tourism": "mamamasyal lang po, bakasyon", "a university interview": "may interview po ako sa university"}.get(case.purpose, "may aasikasuhin lang po ako")
+			line = {"resident": "Dito po ako nakatira. Pauwi na po ako.", "driver": "Pauwi na po, officer. Nagda-drive lang.", "worker": "Magsisimula na po ang shift ko sa work.", "visitor": "Ah, %s." % tagalog}[case.category]
 		"bag":
 			var risky: bool = case.bag.any(func(x): return x in BANNED)
-			line = pick(["Nothing. Only my things.", "No, nothing at all."]) if not risky else pick(["N-nothing. Do you really need to check?", "No. Nothing. I'm in a hurry."])
+			line = pick(["Wala naman po. Personal na gamit lang.", "Wala po, promise."]) if not risky else pick(["W-wala po. Kailangan pa ba talagang i-check?", "Wala nga po. Nagmamadali ako, eh."])
 	say(line)
 
 func judge(decision: String) -> Dictionary:
