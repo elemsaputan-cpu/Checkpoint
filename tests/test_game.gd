@@ -244,7 +244,7 @@ func update_tests() -> void:
 	print("ranks")
 	sv.reset()
 	check(RK.index_of(0) == 0 and RK.title() == "Trainee", "starts as trainee")
-	check(RK.LADDER.size() == 30 and RK.index_of(199) == 0 and RK.index_of(200) == 1 and RK.index_of(10 ** 7) == RK.LADDER.size() - 1, "rank thresholds")
+	check(RK.Config.count() == 30 and RK.index_of(199) == 0 and RK.index_of(200) == 1 and RK.index_of(10 ** 7) == RK.Config.count() - 1, "rank thresholds")
 	var before: int = sv.data.credits
 	sv.data.xp = 3800
 	var lines: Array = sv.check_ranks()
@@ -254,8 +254,8 @@ func update_tests() -> void:
 	for id in main.REGISTRY:
 		check(RK.GAME_TITLES[id].size() == RK.GAME_STEPS.size() and RK.game_title(id) != "", id + " titles")
 
-	for i in range(1, RK.LADDER.size()):
-		check(RK.LADDER[i][0] > RK.LADDER[i - 1][0], "ladder rises at " + RK.LADDER[i][1])
+	for i in range(1, RK.Config.count()):
+		check(RK.xp_for(i) > RK.xp_for(i - 1), "ladder rises at " + RK.name_of(i))
 		var b: Control = RK.badge(i, 56)
 		root.add_child(b)
 		await process_frame
@@ -360,13 +360,66 @@ func v140_tests() -> void:
 	var GD: GDScript = load("res://src/core/guide.gd")
 	var VO: GDScript = load("res://src/core/voice.gd")
 	print("rank names")
-	var names: Array = RK.LADDER.map(func(r): return r[1])
-	check(names.filter(func(n): return "Sergeant" in n).size() == 4, "only four sergeant ranks")
-	check(names[27] == "General" and names[28] == "Marshal" and names[29] == "Supreme Commander", "top of the ladder")
-	check(not "General of the Army" in names, "no service-specific top rank")
-	var seen := {}
-	for n in names: seen[n] = true
-	check(seen.size() == 30, "rank names are unique")
+	var official := ["Trainee", "Recruit", "Private", "Private First Class", "Lance Corporal", "Corporal",
+		"Sergeant", "Staff Sergeant", "Sergeant First Class", "Master Sergeant", "Senior Master Sergeant", "Chief Master Sergeant",
+		"Warrant Officer", "Senior Warrant Officer", "Chief Warrant Officer", "Inspector", "Senior Inspector", "Chief Inspector",
+		"Second Lieutenant", "First Lieutenant", "Captain", "Major", "Lieutenant Colonel", "Colonel",
+		"Brigadier General", "Major General", "Lieutenant General", "General", "Marshal", "Supreme Commander"]
+	var insignia := ["circle1", "circle1", "chevron1", "chevron2", "chevron3", "chevron3*",
+		"chevron1", "chevron2", "chevron3", "chevron3*", "chevron4*", "chevron5*",
+		"diamond1", "diamond2", "diamond3", "diamond4", "diamond5", "diamond6",
+		"bar1", "bar2", "bar3", "oak1", "oak1", "eagle1", "star1", "star2", "star3", "star4", "star5", "supreme1"]
+	var metals := ["silver", "silver", "silver", "silver", "silver", "silver", "gold", "gold", "gold", "gold", "gold", "gold",
+		"silver", "silver", "silver", "silver", "silver", "silver", "silver", "silver", "silver", "gold", "silver", "silver",
+		"gold", "gold", "gold", "gold", "gold", "gold"]
+	var fields := {1: "#14285a", 2: "#14285a", 3: "#0b5138", 4: "#1d47b4", 5: "#651226", 6: "#101f4a"}
+	var borders := {1: "silver", 2: "gold", 3: "silver", 4: "silver", 5: "gold", 6: "gold"}
+	var art := {}
+	for i in 30:
+		var r: Dictionary = RK.Config.rank(i)
+		var division: int = mini(i / 6 + 1, 5) if i < 29 else 6
+		check(r.id == i and r.title == official[i], "rank %d is %s" % [i, official[i]])
+		check(r.division_id == division and r.field == fields[division] and r.border == borders[division], r.title + " division and colours")
+		check(r.insignia + str(r.count) + ("*" if r.special.get("star", false) else "") == insignia[i] and r.metal == metals[i], r.title + " insignia")
+		var img: Image = RK.texture(i).get_image()
+		check(img.get_size() == Vector2i(512, 512) and img.has_mipmaps(), r.title + " badge loads")
+		art[img.get_data().hex_encode().md5_text()] = true
+		check(("Commander" in r.title) == (i == 29), r.title + " keeps Commander exclusive")
+	check(art.size() == 30, "all badges differ")
+	check(RK.Config.rank(0).special.hollow and RK.Config.rank(28).special.batons and RK.Config.rank(29).special.laurel, "special insignia")
+	for post in RK.GAME_TITLES:
+		for t in RK.GAME_TITLES[post]:
+			check(not official.any(func(n): return n in t), "assignment title is not a rank: " + t)
+	for a in sv.ACHIEVEMENTS.values():
+		check(not "Commander" in str(a), "no Commander achievement: " + a[0])
+
+	print("promotion screens")
+	var PR: GDScript = load("res://src/core/promotion.gd")
+	for i in 30:
+		check(PR.tier_of(i) == (2 if i == 29 else (1 if i in [6, 12, 18, 24, 28] else 0)), "presentation level of rank %d" % i)
+	sv.reset()
+	for i in range(1, 30):
+		sv.data.xp = RK.xp_for(i)
+		var lines: Array = sv.check_ranks()
+		check(sv.data.rank_paid == i and sv.promotions == [i] and str(lines[0]).contains(official[i]), "promotion to " + official[i])
+		var host := Node.new()
+		root.add_child(host)
+		var p: Node = PR.show_pending(host)
+		await process_frame
+		check(p.current == i and sv.promotions.is_empty(), "screen shows " + official[i])
+		p.next()
+		host.queue_free()
+	sv.reset()
+	sv.data.xp = 3800
+	sv.check_ranks()
+	var host2 := Node.new()
+	root.add_child(host2)
+	var p2: Node = PR.show_pending(host2)
+	check(p2.current == 1 and p2.queue.size() == 5, "several promotions are shown in order, none skipped")
+	p2.skip()
+	check(p2.current == 6, "can skip to the newest")
+	host2.queue_free()
+	await process_frame
 
 	print("guides")
 	sv.reset()

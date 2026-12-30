@@ -1,6 +1,6 @@
 # CHECKPOINT: THE COLLECTION
 
-Offline Android game with eight 3D inspection, surveillance and survival mini-games. Godot 4.7.2, GL Compatibility renderer. Version 1.4.0.
+Offline Android game with eight 3D inspection, surveillance and survival mini-games. Godot 4.7.2, GL Compatibility renderer. Version 1.5.0.
 
 | Mini-game | What you do | Decisions |
 |---|---|---|
@@ -14,7 +14,7 @@ Offline Android game with eight 3D inspection, surveillance and survival mini-ga
 | Supply Inspector | Manifests, counting, contamination, stock levels | Accept / Reject |
 
 Places: seven Philippine-inspired locations included and four more to unlock; choose one per mini-game.
-Ranks: a 30-rank career ladder with insignia, plus a title in each mini-game.
+Ranks: 30 ranks in six divisions with their own shield badges, plus a skill title in each mini-game.
 Dialogue: Taglish. Instructions and buttons: English.
 Help: a YOUR TASK checklist during shifts, a HELP screen for every button and hints after a wrong call.
 Shop: equipment, one-use supplies, places, desk decorations, uniforms, teams and skies.
@@ -41,6 +41,11 @@ Lines are read by the phone's own Filipino text-to-speech voices; nothing is rec
 If Settings in the game says no Filipino voice was found: in the phone's Settings search for "Text-to-speech",
 open the Google speech engine's settings, install the Filipino voice data, then restart the game.
 `tools/add_tts_query.py` adds the manifest entry Android 11+ needs for this; the workflow runs it after the export.
+
+## Ranks and badges
+`src/core/rank_config.gd` is the only rank table. Badge art lives in `assets/ranks/` (game) and `docs/badges/` (SVG);
+`docs/rank_insignia_sheet.png` shows all 30. After changing artwork fields:
+`godot --headless --path . -s tools/build_badges.gd`. Never reorder ranks: saves store the number.
 
 ## Graphics and heat
 Settings > Graphics offers Battery saver (720 lines, 30 fps), Balanced (900 lines, up to 60 fps) and Sharp (full resolution).

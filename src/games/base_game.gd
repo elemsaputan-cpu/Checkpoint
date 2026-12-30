@@ -2,6 +2,7 @@ extends Node
 ## Shared mini-game framework: briefing, arrivals, inspection HUD, decisions, scoring,
 ## saving/resume, pause, how-to-play guide and results. Subclasses override the "virtual" section.
 
+const Promotion := preload("res://src/core/promotion.gd")
 const Guide := preload("res://src/core/guide.gd")
 const Voice := preload("res://src/core/voice.gd")
 
@@ -756,6 +757,7 @@ func _finish() -> void:
 	_dialog("End of shift report", [UI.rich(text)], [
 		UI.button("Main menu", func(): main.goto_menu()),
 		UI.button(again, func(): main.goto_game(id, false, mode), UI.GOOD, Vector2(260, 68))])
+	Promotion.show_pending(self)
 
 func _game_over(reason: String) -> void:
 	phase = "done"
@@ -765,6 +767,7 @@ func _game_over(reason: String) -> void:
 	_dialog("GAME OVER", [UI.rich("[center]%s\n\nScore: %d   •   Correct: %d of %d\n[color=#dbad4d]%s[/color][/center]" % [reason, score, correct, index, "\n".join(PackedStringArray(lines))])], [
 		UI.button("Main menu", func(): main.goto_menu()),
 		UI.button("Retry", func(): main.goto_game(id, false, mode), UI.WARN, Vector2(260, 68))], 900)
+	Promotion.show_pending(self)
 
 ## The clock ran out on the current case.
 func _timeout() -> void:

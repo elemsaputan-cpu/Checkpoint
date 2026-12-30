@@ -18,11 +18,11 @@ const ACHIEVEMENTS := {
 	"catch": ["Nothing Gets Past", "Stop 25 people or vehicles that should not pass."],
 	"cp3": ["Booth Regular", "Reach day 4 at the checkpoint."],
 	"zm3": ["Keeper of the Gate", "Reach day 4 of the outbreak."],
-	"br3": ["Line Sergeant", "Reach day 4 on border patrol."],
-	"qr3": ["Chief Medical Officer", "Reach day 4 in quarantine."],
+	"br3": ["Line Holder", "Reach day 4 on border patrol."],
+	"qr3": ["Head Medic", "Reach day 4 in quarantine."],
 	"tour": ["Full Rotation", "Complete a shift in four different assignments."],
-	"pr3": ["Block Captain", "Reach day 4 at the prison gate."],
-	"ev3": ["Convoy Commander", "Reach day 4 of the evacuation."],
+	"pr3": ["Block Keeper", "Reach day 4 at the prison gate."],
+	"ev3": ["Convoy Leader", "Reach day 4 of the evacuation."],
 	"nw3": ["Night Owl", "Reach day 4 on night watch."],
 	"su3": ["Quartermaster", "Reach day 4 as supply inspector."],
 	"all8": ["The Whole Collection", "Complete a shift in all eight assignments."],
@@ -57,7 +57,7 @@ const UPGRADES := {
 	"spare_bus": ["Reserve Bus", 700, "Evacuation: one extra vehicle each Career or Endless run."],
 	"manual": ["Training Manual", 900, "+15% experience, so you are promoted sooner."],
 	"allowance": ["Hazard Pay", 1200, "+15% credits from every shift."],
-	"trust": ["Commander's Trust", 1500, "One extra mistake allowed (Career and Endless)."],
+	"trust": ["Chain of Trust", 1500, "One extra mistake allowed (Career and Endless)."],
 }
 
 ## Used up one at a time. id: [name, price, quantity received, description]
@@ -225,6 +225,9 @@ func _check_collector() -> void:
 
 # ---- ranks
 
+## Ranks just earned, waiting for their promotion screen. Not saved.
+var promotions: Array = []
+
 ## Pays a one-off bonus for every new rank. Returns the lines to show.
 func check_ranks() -> Array:
 	var lines := []
@@ -233,7 +236,8 @@ func check_ranks() -> Array:
 		data.rank_paid += 1
 		var bonus: int = 100 + 25 * data.rank_paid
 		data.credits += bonus
-		lines.append("PROMOTED to %s!  +%d credits" % [Ranks.LADDER[data.rank_paid][1], bonus])
+		promotions.append(data.rank_paid)
+		lines.append("PROMOTED to %s!  +%d credits" % [Ranks.name_of(data.rank_paid), bonus])
 	for g in GAMES:
 		var at := Ranks.game_index(data.games[g].xp)
 		while int(data.game_rank_paid.get(g, 0)) < at:

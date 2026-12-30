@@ -128,9 +128,12 @@ func _home() -> void:
 	var v := UI.vbox(6)
 	card.add_child(v)
 	var who := UI.hbox(14)
-	who.add_child(Ranks.badge(Ranks.index_of(Save.data.xp), 84))
+	who.add_child(Ranks.badge(Ranks.index_of(Save.data.xp), 96))
 	var names := UI.vbox(0)
-	names.add_child(UI.label(Ranks.title(), 30, UI.ACCENT))
+	names.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var rank_label := UI.label(Ranks.title(), 28, UI.ACCENT, true)
+	rank_label.custom_minimum_size.x = 290
+	names.add_child(rank_label)
 	names.add_child(UI.label(Save.data.name, 26))
 	names.add_child(UI.label(Ranks.next_text(), 18, UI.DIM))
 	who.add_child(names)
@@ -284,7 +287,16 @@ func _page_profile(v: VBoxContainer) -> void:
 	var list := UI.vbox(12)
 	list.add_child(_name_row())
 	var d: Dictionary = Save.data
-	var text := "[b]Rank[/b] %s\n" % Ranks.title() + "[b]Level[/b] %d     [b]Experience[/b] %d     [b]Credits[/b] %s\n[b]Shifts played[/b] %d     [b]Decisions[/b] %d     [b]Accuracy[/b] %s     [b]Threats stopped[/b] %d\n" % [Save.level(), d.xp, Save.credits_text(), d.played, d.total, _acc(d.correct, d.total), d.caught]
+	var at := Ranks.index_of(d.xp)
+	var card := UI.hbox(18)
+	card.add_child(Ranks.badge(at, 140))
+	var who := UI.vbox(4)
+	who.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	who.add_child(UI.label(Ranks.title(), 36, UI.ACCENT, true))
+	who.add_child(UI.label("Rank %d  •  %s" % [at, Ranks.division_of(at)], 22, UI.DIM, true))
+	card.add_child(who)
+	list.add_child(card)
+	var text := "[b]Level[/b] %d     [b]Experience[/b] %d     [b]Credits[/b] %s\n[b]Shifts played[/b] %d     [b]Decisions[/b] %d     [b]Accuracy[/b] %s     [b]Threats stopped[/b] %d\n" % [Save.level(), d.xp, Save.credits_text(), d.played, d.total, _acc(d.correct, d.total), d.caught]
 	var won: int = Save.GAMES.filter(func(n): return d.games[n].won).size()
 	text += "[b]Records:[/b] longest correct streak %d  •  flawless runs %d  •  challenges won %d of 8  •  daily challenges won %d\n\n" % [d.best_streak, d.perfect, won, d.daily_wins]
 	for id in main.REGISTRY:
@@ -302,10 +314,11 @@ func _page_ranks(v: VBoxContainer) -> void:
 	var list := UI.vbox(12)
 	var now := Ranks.index_of(Save.data.xp)
 	var top := UI.hbox(24)
-	top.add_child(Ranks.badge(now, 130))
+	top.add_child(Ranks.badge(now, 170))
 	var col := UI.vbox(6)
 	col.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	col.add_child(UI.label("%s  •  %s" % [Ranks.title(), Save.data.name], 40, UI.ACCENT))
+	col.add_child(UI.label("Rank %d of %d  •  %s" % [now, Ranks.Config.count() - 1, Ranks.division_of(now)], 24, UI.TEXT, true))
 	col.add_child(UI.label("%d XP  •  %s" % [Save.data.xp, Ranks.next_text()], 24, UI.DIM))
 	var bar := ProgressBar.new()
 	bar.value = Ranks.progress() * 100
@@ -324,12 +337,15 @@ func _page_ranks(v: VBoxContainer) -> void:
 		var more: String = "top title" if at >= Ranks.GAME_STEPS.size() - 1 else "%d XP to %s" % [Ranks.GAME_STEPS[at + 1] - g.xp, Ranks.GAME_TITLES[id][at + 1]]
 		list.add_child(UI.label("%s:  %s   (%s)" % [main.REGISTRY[id].title, Ranks.game_title(id), more], 23, UI.TEXT, true))
 	list.add_child(UI.label("CAREER LADDER", 28, UI.ACCENT))
-	for i in Ranks.LADDER.size():
-		if Ranks.GROUPS.has(i):
-			list.add_child(UI.label(Ranks.GROUPS[i], 22, UI.DIM))
+	var division := 0
+	for i in Ranks.Config.count():
+		var r: Dictionary = Ranks.Config.rank(i)
+		if r.division_id != division:
+			division = r.division_id
+			list.add_child(UI.label(r.division, 22, UI.DIM))
 		var row := UI.hbox(16)
-		row.add_child(Ranks.badge(i, 56))
-		var l := UI.label("%s%s   —   %d XP" % ["▶ " if i == now else "", Ranks.LADDER[i][1], Ranks.LADDER[i][0]], 25, UI.ACCENT if i == now else (UI.TEXT if i < now else UI.DIM))
+		row.add_child(Ranks.badge(i, 84))
+		var l := UI.label("%s%d. %s   —   %d XP" % ["▶ " if i == now else "", i, r.title, r.xp], 25, UI.ACCENT if i == now else (UI.TEXT if i < now else UI.DIM))
 		row.add_child(l)
 		list.add_child(row)
 	v.add_child(UI.scroll(list))

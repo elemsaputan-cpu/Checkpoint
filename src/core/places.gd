@@ -619,6 +619,14 @@ static func decorate(desk: Node3D, width: float) -> void:
 		_box(desk, Vector3(0.36, 0.09, 0.02), at + Vector3(0, 0.05, 0), _flat(Color(0.1, 0.07, 0.04), 0.4), Vector3(-0.3, 0, 0))
 		var plate := Scenery.text(desk, "%s\n%s" % [str(Save.data.name).to_upper(), Ranks.title()], at + Vector3(0, 0.052, 0.015), 0.028, Color(0.98, 0.82, 0.35), Vector3(-0.3, 0, 0))
 		plate.name = "nameplate"
+		var emblem := Sprite3D.new()
+		emblem.name = "rank_badge"
+		emblem.texture = Ranks.texture(Ranks.index_of(Save.data.xp))
+		emblem.pixel_size = 0.11 / 512.0
+		emblem.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
+		emblem.position = at + Vector3(-0.235, 0.062, 0.015)
+		emblem.rotation.x = -0.3
+		desk.add_child(emblem)
 	if on.get("parol", false):
 		var at := Vector3(-hw + 0.1, 1.7, -0.2)
 		var glow := Mats.flat(Color(1.0, 0.72, 0.12), 0.5, 0.0, 1.6)
